@@ -27,13 +27,6 @@
           <path d="M10 9h-6l8-9 8 9h-6v11h-4v-11zm11 11v2h-18v-2h-2v4h22v-4h-2z" />
         </svg>
       </button>
-      <button type="button" id="reset-position" class="controls-button" title="Reset map position"
-        onclick="resetMapPosition()">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-          <path
-            d="M11 20h-2v-20h2v20zm10.221-16.467c-2.488 0-2.544-2.533-5.432-2.533-1.056 0-2.057.393-2.789.84v10.16c.723-.688 1.887-1.289 2.799-1.289 2.727 0 3.11 2.41 5.541 2.41 1.571 0 2.66-1.189 2.66-1.189v-9.65s-1.2 1.251-2.779 1.251zm-1.221 13.467h-7v2h5.84l1.714 3h-17.108l1.714-3h1.84v-2h-3l-4 7h24l-4-7z" />
-        </svg>
-      </button>
       <button type="button" id="set-position" class="controls-button" title="Set default position"
         onclick="setDefaultPosition()">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
@@ -41,11 +34,11 @@
             d="M17.715 3.533c-2.94 0-3.006-2.533-6.419-2.533-1.247 0-2.43.393-3.296.84v-1.84h-2v14.75c0 1.479.354 2.936 1.031 4.25.638-1.316.969-2.76.969-4.222v-2.778c.854-.688 2.229-1.289 3.308-1.289 3.223 0 3.676 2.41 6.549 2.41 1.856 0 3.144-1.189 3.144-1.189v-9.65c-.001 0-1.419 1.251-3.286 1.251zm1.285 7.32c-1.279.589-2.076.159-3.076-.531-.986-.679-2.336-1.61-4.616-1.61-1.118-.001-2.298.394-3.308.912v-5.386c1.354-1.167 3.551-1.885 5.54-.326 1.525 1.194 3.119 1.968 5.46 1.489v5.452zm-8 11.647c0 .829-1.79 1.5-4 1.5s-4-.671-4-1.5 1.79-1.5 4-1.5 4 .671 4 1.5z" />
         </svg>
       </button>
-      <button type="button" id="open-settings" class="controls-button" title="Global Settings"
-        onclick="openSettingsModal()">
+      <button type="button" id="reset-position" class="controls-button" title="Reset map position"
+        onclick="resetMapPosition()">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
           <path
-            d="M24 14v-4c-1.619 0-2.906.267-3.705-1.476-.697-1.663.604-2.596 1.604-3.596l-2.829-2.828c-1.033 1.033-1.908 2.307-3.666 1.575-1.674-.686-1.404-2.334-1.404-3.675h-4c0 1.312.278 2.985-1.404 3.675-1.761.733-2.646-.553-3.667-1.574l-2.829 2.828c1.033 1.033 2.308 1.909 1.575 3.667-.348.849-1.176 1.404-2.094 1.404h-1.581v4c1.471 0 2.973-.281 3.704 1.475.698 1.661-.604 2.596-1.604 3.596l2.829 2.829c1-1 1.943-2.282 3.667-1.575 1.673.687 1.404 2.332 1.404 3.675h4c0-1.244-.276-2.967 1.475-3.704 1.645-.692 2.586.595 3.596 1.604l2.828-2.829c-1-1-2.301-1.933-1.604-3.595l.03-.072c.687-1.673 2.332-1.404 3.675-1.404zm-12 2c-2.209 0-4-1.791-4-4s1.791-4 4-4 4 1.791 4 4-1.791 4-4 4z" />
+            d="M11 20h-2v-20h2v20zm10.221-16.467c-2.488 0-2.544-2.533-5.432-2.533-1.056 0-2.057.393-2.789.84v10.16c.723-.688 1.887-1.289 2.799-1.289 2.727 0 3.11 2.41 5.541 2.41 1.571 0 2.66-1.189 2.66-1.189v-9.65s-1.2 1.251-2.779 1.251zm-1.221 13.467h-7v2h5.84l1.714 3h-17.108l1.714-3h1.84v-2h-3l-4 7h24l-4-7z" />
         </svg>
       </button>
       <button type="button" id="manage-icons" class="controls-button" title="Manage Icons" onclick="openIconsModal()">
@@ -54,10 +47,25 @@
             d="M1 12.155c2.256 3.97 4.55 7.918 6.879 11.845h-5.379c-.829 0-1.5-.675-1.5-1.5v-10.345zm2.85.859c3.278 1.952 12.866 7.658 13.121 7.805l-5.162 2.98c-.231.132-.49.201-.751.201-.549 0-1.037-.298-1.299-.75l-5.909-10.236zm1.9-12.813c-.23-.133-.489-.201-.75-.201-.524 0-1.026.277-1.299.75l-3.5 6.062c-.133.23-.201.489-.201.749 0 .527.278 1.028.75 1.3 2.936 1.695 14.58 8.7 17.516 10.396.718.413 1.633.168 2.048-.55l3.5-6.062c.133-.23.186-.488.186-.749 0-.52-.257-1.025-.734-1.3l-17.516-10.395m.25 3.944c1.104 0 2 .896 2 2s-.896 2-2 2-2-.896-2-2 .896-2 2-2" />
         </svg>
       </button>
+      <button type="button" id="manage-area-colors" class="controls-button" title="Alert areas" onclick="openAreaColorsModal()">
+        <svg clip-rule="evenodd" fill-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="2" width="24"
+          height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path
+            d="m3 17v3c0 .621.52 1 1 1h3v-1.5h-2.5v-2.5zm8.5 4h-3.5v-1.5h3.5zm4.5 0h-3.5v-1.5h3.5zm5-4h-1.5v2.5h-2.5v1.5h3c.478 0 1-.379 1-1zm-1.5-1v-3.363h1.5v3.363zm-15-3.363v3.363h-1.5v-3.363zm15-1v-3.637h1.5v3.637zm-15-3.637v3.637h-1.5v-3.637zm12.5-5v1.5h2.5v2.5h1.5v-3c0-.478-.379-1-1-1zm-10 0h-3c-.62 0-1 .519-1 1v3h1.5v-2.5h2.5zm4.5 1.5h-3.5v-1.5h3.5zm4.5 0h-3.5v-1.5h3.5z"
+            fill-rule="nonzero" />
+        </svg>
+      </button>
       <button type="button" id="refresh-data" class="controls-button" title="Refresh data" onclick="refreshMacroData()">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
           <path
             d="M17.65 6.35A7.95 7.95 0 0012 4V1L7 6l5 5V7a5 5 0 11-5 5H5a7 7 0 107.75-6.95 7.05 7.05 0 014.9 1.9z" />
+        </svg>
+      </button>
+      <button type="button" id="open-settings" class="controls-button" title="Global Settings"
+        onclick="openSettingsModal()">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+          <path
+            d="M24 14v-4c-1.619 0-2.906.267-3.705-1.476-.697-1.663.604-2.596 1.604-3.596l-2.829-2.828c-1.033 1.033-1.908 2.307-3.666 1.575-1.674-.686-1.404-2.334-1.404-3.675h-4c0 1.312.278 2.985-1.404 3.675-1.761.733-2.646-.553-3.667-1.574l-2.829 2.828c1.033 1.033 2.308 1.909 1.575 3.667-.348.849-1.176 1.404-2.094 1.404h-1.581v4c1.471 0 2.973-.281 3.704 1.475.698 1.661-.604 2.596-1.604 3.596l2.829 2.829c1-1 1.943-2.282 3.667-1.575 1.673.687 1.404 2.332 1.404 3.675h4c0-1.244-.276-2.967 1.475-3.704 1.645-.692 2.586.595 3.596 1.604l2.828-2.829c-1-1-2.301-1.933-1.604-3.595l.03-.072c.687-1.673 2.332-1.404 3.675-1.404zm-12 2c-2.209 0-4-1.791-4-4s1.791-4 4-4 4 1.791 4 4-1.791 4-4 4z" />
         </svg>
       </button>
       <button type="button" id="open-resources" class="controls-button" title="Resources"
@@ -96,6 +104,18 @@
       </div>
       <hr class="modal-hr upload-type-hr">
       <div class="flex flex-col gap-1 wrap">
+        <span class="bold">My use cases</span>
+        <div class="flex flex-col gap-1 pl-1 pr-1">
+          <select id="user-usecases-list" size="5" class="modal-input w-100" disabled></select>
+          <span id="user-usecases-empty" class="usecase-hint">No saved use cases yet. A valid CSV uploaded in Step 2 is saved here, with the name of the file.</span>
+          <div class="flex gap-1 justify-end">
+            <button id="delete-usecase-button" class="btn btn-danger" type="button" disabled>Delete</button>
+            <button id="load-usecase-button" class="btn btn-primary" type="button" disabled>Load</button>
+          </div>
+        </div>
+      </div>
+      <hr class="modal-hr">
+      <div class="flex flex-col gap-1 wrap">
         <span class="bold">Step 1 - Download a template</span>
         <div class="flex gap-1 wrap pl-1 pr-1">
           <button id="download-sample-csv" class="btn btn-primary" type="button">Download as csv</button>
@@ -117,6 +137,7 @@
             <input type="file" id="csv-file-input" accept=".csv,text/csv" style="display:none" />
           </div>
         </div>
+        <span class="usecase-hint pl-1 pr-1">A valid file is also saved in "My use cases" (a file with the same name is replaced).</span>
         <div class="flex w-100 justify-end pl-1 pr-1 align-center">
           <button id="submit-csv-button" class="btn btn-primary" type="button">Submit</button>
         </div>
@@ -265,6 +286,32 @@
             <input type="number" id="name-display-size-input" class="modal-input" style="width: 80px;" min="1"
               value="11">
           </div>
+          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+            <span>Link color:</span>
+            <input type="color" id="link-color-input" class="modal-input" style="width: 80px;" value="#34495e">
+          </div>
+          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+            <span>Link thickness:</span>
+            <input type="number" id="link-weight-input" class="modal-input" style="width: 80px;" min="1" max="10"
+              value="5">
+          </div>
+          <div class="flex align-center justify-between pl-1 pr-1 mt-1">
+            <span>Show alert areas:</span>
+            <label class="switch">
+              <input type="checkbox" id="show-alert-areas" name="show-alert-areas" checked />
+              <span class="slider round"></span>
+            </label>
+          </div>
+          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+            <span>Area fill opacity (%):</span>
+            <input type="number" id="area-opacity-input" class="modal-input" style="width: 80px;" min="5" max="60"
+              value="25">
+          </div>
+          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+            <span>Area border thickness:</span>
+            <input type="number" id="area-border-input" class="modal-input" style="width: 80px;" min="1" max="10"
+              value="2">
+          </div>
         </div>
         <hr class="modal-hr">
         <div class="flex flex-col gap-1 wrap">
@@ -365,6 +412,43 @@
         <div class="flex w-100 justify-end mt-1">
           <button id="emergency-close-confirmation-button" class="btn btn-primary" type="button">Close</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal used to give a colour to each alert category drawn as an area -->
+  <div id="area-colors-modal" class="crud-modal-border crud-modal" data-resizable="true">
+    <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
+      <div class="flex justify-between">
+        <h3>Alert areas</h3>
+        <div class="cursor-pointer flex align-center" onclick="closeAreaColorsModal()">
+          <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
+            width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="m12 10.93 5.719-5.72c.146-.146.339-.219.531-.219.404 0 .75.324.75.749 0 .193-.073.385-.219.532l-5.72 5.719 5.719 5.719c.147.147.22.339.22.531 0 .427-.349.75-.75.75-.192 0-.385-.073-.531-.219l-5.719-5.719-5.719 5.719c-.146.146-.339.219-.531.219-.401 0-.75-.323-.75-.75 0-.192.073-.384.22-.531l5.719-5.719-5.72-5.719c-.146-.147-.219-.339-.219-.532 0-.425.346-.749.75-.749.192 0 .385.073.531.219z" />
+          </svg>
+        </div>
+      </div>
+    </div>
+    <div class="custom-modal-body">
+      <div class="icon-bulk-topbar">
+        <button id="add-area-row-button" class="btn btn-primary" type="button">+ Add category</button>
+        <button id="restore-area-defaults-button" class="btn btn-secondary" type="button" title="Put back the default colours in the list (confirm with Save changes)">Restore defaults</button>
+        <span id="area-colors-summary" class="icon-bulk-summary"></span>
+      </div>
+      <div id="area-colors-body" class="icon-bulk-body" data-empty="true">
+        <div class="icon-bulk-empty">
+          <span class="bold">No categories in the list</span>
+          <span>Every area is drawn in grey. Press "+ Add category" to give a category a colour.</span>
+        </div>
+        <div class="icon-bulk-head area-grid">
+          <span>#</span><span>Source category</span><span>Colour</span><span>Origin</span><span></span>
+        </div>
+        <div id="area-colors-list" class="icon-bulk-list"></div>
+      </div>
+      <div class="icon-upload-footer">
+        <span id="area-colors-note" class="icon-footer-note"></span>
+        <button id="cancel-area-colors-button" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="save-area-colors-button" class="btn btn-primary" type="button">Save changes</button>
       </div>
     </div>
   </div>
@@ -549,6 +633,7 @@
       .script("macro_map/js/macro_map_utils.js")
       .script("macro_map/js/macro_map_api.js")
       .script("macro_map/js/macro_map_related_icons.js")
+      .script("macro_map/js/macro_map_areas.js")
       .script("macro_map/js/macro_map.js")
       .script("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js")
       .script("prewikka/js/moment.min.js")

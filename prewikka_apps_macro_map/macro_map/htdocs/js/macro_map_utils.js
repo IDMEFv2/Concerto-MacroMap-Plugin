@@ -139,7 +139,7 @@ function buildNameIconSignature(obj) {
 function buildTooltipSignature(obj) {
   return [
     obj.name,
-    obj.town,
+    obj.location,
     obj.nationality,
     obj.a_high || 0,
     obj.a_medium || 0,

@@ -1,7 +1,32 @@
+import ast
 import json
 
 from prewikka import view, response
 from prewikka.dataprovider import Criterion
+
+from .views_areas import parse_circle, parse_polygon
+
+
+def _as_text_list(value):
+    """Flatten a dataprovider value (scalar or nested list) into a list of non-empty strings."""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple, set)):
+        return [text for item in value for text in _as_text_list(item)]
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", errors="ignore")
+    text = str(value).strip()
+    return [text] if text else []
+
+
+def _as_value_list(value):
+    """Values of a list field: the dataprovider hands them over as the text of a Python list."""
+    if isinstance(value, str):
+        try:
+            value = ast.literal_eval(value)
+        except (ValueError, SyntaxError, MemoryError, RecursionError):
+            pass
+    return _as_text_list(value)
 
 
 class AlertsViewMixin(object):
@@ -188,6 +213,47 @@ class AlertsViewMixin(object):
 
         return {"status": "success", "data": data}
 
+
+    @view.route("/macro_map/get_alert_areas_bulk", methods=["POST"])
+    def get_alert_areas_bulk(self):
+        params = env.request.parameters or {}
+        start_date = params.get("start_date")
+        end_date = params.get("end_date")
+        if not start_date or not end_date:
+            return {"status": "error", "message": "Missing start_date or end_date"}
+
+        query_fields = [
+            "idmefv2.id",
+            "idmefv2.description",
+            "idmefv2.source.category",
+            "idmefv2.target.polygon",
+            "idmefv2.target.circle",
+        ]
+
+        # Not tied to map entities: only the alerts with a polygon or a circle inside the shared interval.
+        criteria = Criterion()
+        criteria += Criterion('idmefv2.create_time', '>=', start_date)
+        criteria += Criterion('idmefv2.create_time', '<=', end_date)
+        criteria += Criterion('idmefv2.target.polygon', '!=', None) | Criterion('idmefv2.target.circle', '!=', None)
+
+        areas = []
+        for row in env.dataprovider.query(query_fields, criteria):
+            descriptions = _as_text_list(row[1])
+            alert_info = {
+                "alert_id": (_as_text_list(row[0]) or [""])[0],
+                "description": descriptions[0] if descriptions else "",
+                "categories": _as_value_list(row[2]),
+            }
+
+            polygons = [points for points in map(parse_polygon, _as_value_list(row[3])) if points]
+            if polygons:
+                areas.extend(dict(alert_info, shape="polygon", points=points) for points in polygons)
+                continue
+
+            for circle in filter(None, map(parse_circle, _as_value_list(row[4]))):
+                areas.append(dict(alert_info, shape="circle", center=circle["center"], radius_m=circle["radius_m"]))
+
+        return {"status": "success", "data": areas}
 
     @view.route("/macro_map/navigate_to_table", methods=["POST"])
     def navigate_to_table(self):

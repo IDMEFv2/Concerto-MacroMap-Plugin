@@ -11,6 +11,7 @@ from .views_presets import PresetsViewMixin
 from .views_alerts import AlertsViewMixin
 from .views_state import StateViewMixin
 from .views_icons import IconsViewMixin
+from .views_areas import AreasViewMixin
 
 
 class Macro_Map(object):
@@ -23,7 +24,7 @@ class Macro_Map(object):
 
 
 
-class macroMapView(AlertsViewMixin, PresetsViewMixin, StateViewMixin, IconsViewMixin, view.View):
+class macroMapView(AlertsViewMixin, PresetsViewMixin, StateViewMixin, IconsViewMixin, AreasViewMixin, view.View):
     plugin_htdocs = (("macro_map", pkg_resources.resource_filename(__name__, 'htdocs')),)
 
 

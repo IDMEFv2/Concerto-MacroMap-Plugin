@@ -1,8 +1,17 @@
 "use strict";
 
 const SYSTEM_DEFAULT = { center: [47, 10], zoom: 5 };
+const DEFAULT_LINK_COLOR = "#34495e";
+const DEFAULT_LINK_WEIGHT = 5;
+const MIN_LINK_WEIGHT = 1;
+const MAX_LINK_WEIGHT = 10;
+// Below this angle from the horizontal a link leaves from the left/right side of the icon, otherwise from the top/bottom.
+const LINK_SIDE_ANGLE_DEGREES = 45;
+let linkColor = DEFAULT_LINK_COLOR;
+let linkWeight = DEFAULT_LINK_WEIGHT;
 let defaultView = { ...SYSTEM_DEFAULT };
 let sessionView = null;
+let currentUserId = "";
 var map;
 var bounds;
 var dbIcons;
@@ -61,11 +70,44 @@ const MAP_LAYER_CONFIGS = {
 };
 
 
+async function loadCurrentUserId() {
+  try {
+    const response = await $.ajax({ url: "/macro_map/get_current_user", method: "GET", dataType: "json" });
+    currentUserId = String((response && response.user_id) || "").trim();
+  } catch (e) {
+    console.error("Error loading current user", e);
+    currentUserId = "";
+  }
+}
+
+
+// Browser data is kept per user; with no recognised user nothing is read or written.
+function userLocalKey(baseKey) {
+  return currentUserId ? `${baseKey}:${currentUserId}` : null;
+}
+
+function readUserLocal(baseKey) {
+  const key = userLocalKey(baseKey);
+  return key ? localStorage.getItem(key) : null;
+}
+
+function writeUserLocal(baseKey, value) {
+  const key = userLocalKey(baseKey);
+  if (key) localStorage.setItem(key, value);
+}
+
+function removeUserLocal(baseKey) {
+  const key = userLocalKey(baseKey);
+  if (key) localStorage.removeItem(key);
+}
+
+
 async function initializeMap() {
+  await loadCurrentUserId();
   dbIcons = await loadIcons();
   await loadIconBindings();
 
-  const localData = localStorage.getItem('map_last_view');
+  const localData = readUserLocal('map_last_view');
   if (localData) {
     try {
       const parsed = JSON.parse(localData);
@@ -89,8 +131,11 @@ async function initializeMap() {
   });
 
   mapLayer = createMapLayer(currentMapLayerKey).addTo(map);
+  createAlertAreasPane();
+  await loadAreaColors();
 
   map.on("zoomend", updateBadgesVisibility);
+  map.on("zoomend", drawInfrastructureLinks);
   map.on("zoomend", updateRelatedIconsVisibility);
 
   map.on('moveend', function () {
@@ -99,7 +144,7 @@ async function initializeMap() {
       lng: map.getCenter().lng,
       zoom: map.getZoom()
     };
-    localStorage.setItem('map_last_view', JSON.stringify(state));
+    writeUserLocal('map_last_view', JSON.stringify(state));
   });
 
   await loadSavedMapState();
@@ -236,8 +281,12 @@ async function initializeMap() {
 
   $("#submit-csv-button").prop("disabled", true);
   $("#submit-csv-button").off("click").on("click", async function () {
-    await submitCsvContentToMap(selectedCsvText);
+    await submitCsvContentToMap(selectedCsvText, selectedCsvFile ? selectedCsvFile.name : "");
   });
+
+  $("#user-usecases-list").off("change dblclick").on("change", updateUsecaseButtons).on("dblclick", loadSelectedUsecase);
+  $("#load-usecase-button").off("click").on("click", loadSelectedUsecase);
+  $("#delete-usecase-button").off("click").on("click", deleteSelectedUsecase);
 
   $("#csv-file-input").off("change").on("change", function (event) {
     const file = event.target.files && event.target.files[0];
@@ -406,6 +455,7 @@ async function initializeMap() {
 function openUploadModal(shouldPersistState = true) {
   initializeDraggableModals();
   $("#upload-modal").css('display', 'flex');
+  refreshUsecasesList();
   centerModal($("#upload-modal"));
   $('#modal-mask').css('display', 'flex');
   if (shouldPersistState) {
@@ -601,6 +651,8 @@ async function refreshMacroData() {
     if (independentTargetsResponse && independentTargetsResponse.status === "success") {
       syncIndependentTargets(independentTargetsResponse.data || []);
     }
+
+    await refreshAlertAreas(dates);
   } catch (err) {
     console.error("Manual refresh failed", err);
   } finally {
@@ -630,7 +682,7 @@ function createEntityTooltipHtml(obj) {
   return `
     <div style="text-align: center; min-width: 120px; padding: 2px;">
       ${nameDiv}
-      ${obj.town ? `<div style="font-style: italic; color: #666; font-size: 11px;">${obj.town}</div>` : ''}
+      ${obj.location ? `<div style="font-style: italic; color: #666; font-size: 11px;">${obj.location}</div>` : ''}
       ${getMacroAlertsHtmlForTooltip(obj)}
     </div>
   `;
@@ -903,7 +955,95 @@ async function loadPresetAndSubmit(filename) {
 }
 
 
-async function submitCsvContentToMap(csvText) {
+function updateUsecaseButtons() {
+  const hasSelection = !!$("#user-usecases-list").val();
+  $("#load-usecase-button").prop("disabled", !hasSelection);
+  $("#delete-usecase-button").prop("disabled", !hasSelection);
+}
+
+
+async function refreshUsecasesList(filenameToSelect) {
+  const list = $("#user-usecases-list");
+  if (!list.length) return;
+
+  let usecases = [];
+  try {
+    const res = await $.ajax({ url: "/macro_map/list_usecases", method: "GET", dataType: "json" });
+    usecases = Array.isArray(res?.usecases) ? res.usecases : [];
+  } catch (xhr) {
+    console.error(xhr?.status, xhr?.responseText);
+    console.error("Failed to load use cases");
+  }
+
+  list.empty();
+  usecases.forEach(usecase => {
+    const filename = (usecase?.filename || "").toString();
+    if (filename) list.append($("<option>", { value: filename, text: filename }));
+  });
+
+  list.prop("disabled", usecases.length === 0);
+  $("#user-usecases-empty").toggle(usecases.length === 0);
+  if (filenameToSelect) list.val(filenameToSelect);
+  updateUsecaseButtons();
+}
+
+
+async function loadSelectedUsecase() {
+  const filename = $("#user-usecases-list").val();
+  if (!filename) return;
+
+  try {
+    const res = await $.ajax({
+      url: "/macro_map/load_usecase",
+      method: "POST",
+      dataType: "json",
+      data: { filename: filename }
+    });
+
+    if (!res || res.status !== "success") {
+      console.error("Failed to load use case");
+      return;
+    }
+
+    selectedCsvFile = null;
+    selectedCsvText = (res.csv_content || "").toString();
+    $("#csv-filename").val(res.filename || filename);
+    $("#submit-csv-button").prop("disabled", !selectedCsvText);
+
+    await submitCsvContentToMap(selectedCsvText);
+  } catch (xhr) {
+    console.error(xhr?.status, xhr?.responseText);
+    console.error("Failed to load use case");
+  }
+}
+
+
+async function deleteSelectedUsecase() {
+  const filename = $("#user-usecases-list").val();
+  if (!filename) return;
+  if (!window.confirm('Delete the saved use case "' + filename + '"?')) return;
+
+  try {
+    const res = await $.ajax({
+      url: "/macro_map/delete_usecase",
+      method: "POST",
+      dataType: "json",
+      data: { filename: filename }
+    });
+
+    if (!res || res.status !== "success") {
+      alert((res && res.message) || "The use case could not be deleted.");
+    }
+  } catch (xhr) {
+    console.error(xhr?.status, xhr?.responseText);
+    console.error("Failed to delete use case");
+  }
+
+  await refreshUsecasesList();
+}
+
+
+async function submitCsvContentToMap(csvText, filenameToSave = "") {
   if (!csvText) {
     console.error("No CSV loaded");
     return;
@@ -914,7 +1054,7 @@ async function submitCsvContentToMap(csvText) {
       url: "/macro_map/upload_csv",
       method: "POST",
       dataType: "json",
-      data: { csv_content: csvText }
+      data: { csv_content: csvText, filename: filenameToSave }
     });
 
     if (!res || res.status !== "success") {
@@ -926,6 +1066,22 @@ async function submitCsvContentToMap(csvText) {
 
     $('#upload-modal').css('display', 'none');
     $('#modal-mask').css('display', 'none');
+
+    const notices = [];
+    if (Array.isArray(res.ignored_columns) && res.ignored_columns.length) {
+      notices.push("These columns are not recognised and were ignored: " + res.ignored_columns.join(", "));
+    }
+    if (res.usecase_replaced) {
+      notices.push('The saved use case "' + res.usecase_saved_as + '" was replaced by this file.');
+    }
+    if (res.usecase_not_saved_reason) {
+      notices.push('The file was not saved in "My use cases": ' + res.usecase_not_saved_reason + ".");
+    }
+    if (notices.length) {
+      alert("The CSV was loaded.\n" + notices.join("\n"));
+    }
+
+    await refreshUsecasesList(res.usecase_saved_as);
   } catch (xhr) {
     console.error(xhr?.status, xhr?.responseText);
     console.error("Upload failed (server error)");
@@ -943,12 +1099,13 @@ async function renderUploadedAssetsOnMap(assets) {
   (assets || []).forEach(a => {
     const obj = {
       id: generateId(),
+      number: a.number,
       iconType: a.iconType,
       lat: a.lat,
       lng: a.lng,
       marker_size: globalSizeEnabled ? globalEntitySize : (a.marker_size || 32),
       name: a.name,
-      town: a.town,
+      location: a.location,
       name_position: a.name_position,
       name_visible: a.name_visible,
       display_position: a.display_position,
@@ -993,6 +1150,8 @@ async function renderUploadedAssetsOnMap(assets) {
   } catch (e) {
     console.error("Independent targets fetch failed", e);
   }
+
+  await refreshAlertAreas(dates);
 
   drawInfrastructureLinks();
   updateBadgesVisibility();
@@ -1388,6 +1547,9 @@ async function loadSavedMapState() {
       past_positions_limit = res.global_settings.history_limit ?? 10;
       alertDisplaySize = Number(res.global_settings.alert_display_size ?? alertDisplaySize) || 11;
       nameDisplaySize = Number(res.global_settings.name_display_size ?? nameDisplaySize) || 11;
+      linkColor = normalizeLinkColor(res.global_settings.link_color);
+      linkWeight = normalizeLinkWeight(res.global_settings.link_weight);
+      loadAreaSettings(res.global_settings);
       const savedMapLayerKey = normalizeMapLayerKey(res.global_settings.map_layer);
       if (savedMapLayerKey !== currentMapLayerKey) {
         setMapLayer(savedMapLayerKey);
@@ -1400,7 +1562,7 @@ async function loadSavedMapState() {
         zoom: res.map_config.zoom
       };
 
-      if (!localStorage.getItem('map_last_view')) {
+      if (!readUserLocal('map_last_view')) {
         map.setView(defaultView.center, defaultView.zoom);
       }
     }
@@ -1463,6 +1625,8 @@ async function loadSavedMapState() {
       } catch (e) {
         console.error("Independent targets fetch failed", e);
       }
+
+      await refreshAlertAreas(dates);
     }
 
     drawInfrastructureLinks();
@@ -1477,10 +1641,11 @@ async function loadSavedMapState() {
 function saveCurrentMapState() {
   const assetsToSave = mapEntities.map(e => ({
     id: e.id,
+    number: e.number,
     iconType: e.iconType,
     lat: e.lat, lng: e.lng,
     marker_size: e.marker_size,
-    name: e.name, town: e.town,
+    name: e.name, location: e.location,
     name_position: e.name_position,
     name_visible: e.name_visible,
     display_position: e.display_position,
@@ -1506,7 +1671,10 @@ function saveCurrentMapState() {
       history_limit: past_positions_limit,
       map_layer: currentMapLayerKey,
       alert_display_size: alertDisplaySize,
-      name_display_size: nameDisplaySize
+      name_display_size: nameDisplaySize,
+      link_color: linkColor,
+      link_weight: linkWeight,
+      ...getAreaSettingsToSave()
     },
     assets: assetsToSave
   };
@@ -1621,6 +1789,9 @@ function openSettingsModal(shouldPersistState = true) {
   $("#map-layer-select").val(currentMapLayerKey);
   $("#alert-display-size-input").val(alertDisplaySize);
   $("#name-display-size-input").val(nameDisplaySize);
+  $("#link-color-input").val(linkColor);
+  $("#link-weight-input").val(linkWeight);
+  fillAreaSettingsForm();
   if (shouldPersistState) {
     saveModalSessionState('settings-modal');
   }
@@ -2390,6 +2561,14 @@ async function applyGlobalSettings() {
   const selectedMapLayerKey = normalizeMapLayerKey($("#map-layer-select").val());
   const newAlertDisplaySize = parseInt($("#alert-display-size-input").val(), 10);
   const newNameDisplaySize = parseInt($("#name-display-size-input").val(), 10);
+  const newLinkColor = normalizeLinkColor($("#link-color-input").val());
+  const newLinkWeight = normalizeLinkWeight($("#link-weight-input").val());
+  const areaSettingsChanged = applyAreaSettingsFromForm();
+
+  // An invalid value is replaced by the default in the form too, so the fields show what is applied.
+  $("#link-color-input").val(newLinkColor);
+  $("#link-weight-input").val(newLinkWeight);
+  saveModalSessionState('settings-modal');
 
   const limitChanged = newLimit !== past_positions_limit;
   const visibilityChanged = (newNamesVisible !== allNamesVisible) ||
@@ -2403,10 +2582,14 @@ async function applyGlobalSettings() {
   const mapLayerChanged = selectedMapLayerKey !== currentMapLayerKey;
   const displaySizeChanged = (newAlertDisplaySize !== alertDisplaySize) ||
     (newNameDisplaySize !== nameDisplaySize);
+  const linkStyleChanged = (newLinkColor !== linkColor) || (newLinkWeight !== linkWeight);
 
-  if (!limitChanged && !visibilityChanged && !sizeChanged && !mapLayerChanged && !displaySizeChanged) {
+  if (!limitChanged && !visibilityChanged && !sizeChanged && !mapLayerChanged && !displaySizeChanged && !linkStyleChanged && !areaSettingsChanged) {
     return;
   }
+
+  linkColor = newLinkColor;
+  linkWeight = newLinkWeight;
 
   past_positions_limit = newLimit;
   allNamesVisible = newNamesVisible;
@@ -2450,6 +2633,8 @@ async function applyGlobalSettings() {
       } catch (e) {
         console.error("Independent targets fetch failed", e);
       }
+
+      await refreshAlertAreas(dates);
     }
   } else if (sizeChanged || visibilityChanged || displaySizeChanged) {
     mapEntities.forEach(e => {
@@ -2459,6 +2644,8 @@ async function applyGlobalSettings() {
     });
   }
 
+  // Marker sizes and link style both change where and how the links are drawn.
+  drawInfrastructureLinks();
   updateBadgesVisibility();
   updateRelatedIconsVisibility();
 
@@ -2557,36 +2744,80 @@ function resetMap() {
 }
 
 
+function normalizeLinkColor(value) {
+  return /^#[0-9a-fA-F]{6}$/.test(String(value || "")) ? String(value) : DEFAULT_LINK_COLOR;
+}
+
+
+function normalizeLinkWeight(value) {
+  const weight = parseInt(value, 10);
+  return Number.isInteger(weight) && weight >= MIN_LINK_WEIGHT && weight <= MAX_LINK_WEIGHT ? weight : DEFAULT_LINK_WEIGHT;
+}
+
+
+// Ends of a link on the facing sides of the two icons, or null when the icons touch along that axis.
+// The side comes from the angle between the centres in projected coordinates, which does not change with the zoom.
+function getLinkEndpoints(sourceEntity, targetEntity) {
+  const sourcePoint = map.project([sourceEntity.lat, sourceEntity.lng]);
+  const targetPoint = map.project([targetEntity.lat, targetEntity.lng]);
+  const deltaX = targetPoint.x - sourcePoint.x;
+  const deltaY = targetPoint.y - sourcePoint.y;
+  const sourceRadius = (Number(sourceEntity.marker_size) || 32) / 2;
+  const targetRadius = (Number(targetEntity.marker_size) || 32) / 2;
+
+  const angleFromHorizontal = Math.atan2(Math.abs(deltaY), Math.abs(deltaX)) * 180 / Math.PI;
+  const usesHorizontalSides = angleFromHorizontal < LINK_SIDE_ANGLE_DEGREES;
+
+  const distanceAlongAxis = Math.abs(usesHorizontalSides ? deltaX : deltaY);
+  if (distanceAlongAxis <= sourceRadius + targetRadius) return null;
+
+  const directionX = usesHorizontalSides ? Math.sign(deltaX) : 0;
+  const directionY = usesHorizontalSides ? 0 : Math.sign(deltaY);
+
+  const sourceEnd = L.point(sourcePoint.x + directionX * sourceRadius, sourcePoint.y + directionY * sourceRadius);
+  const targetEnd = L.point(targetPoint.x - directionX * targetRadius, targetPoint.y - directionY * targetRadius);
+  return [map.unproject(sourceEnd), map.unproject(targetEnd)];
+}
+
+
 function drawInfrastructureLinks() {
+  if (!map) return;
+
   if (!window.infrastructureLayerGroup) {
     window.infrastructureLayerGroup = L.layerGroup().addTo(map);
   }
   window.infrastructureLayerGroup.clearLayers();
+
+  const entityByNumber = new Map();
+  mapEntities.forEach(entity => {
+    if (Number.isInteger(entity.number)) entityByNumber.set(entity.number, entity);
+  });
 
   mapEntities.forEach(sourceEntity => {
     // Clean the links_to string (remove leading/trailing spaces and leftover quotes)
     let rawLinks = String(sourceEntity.links_to || "").replace(/['"\[\]]+/g, '').trim();
     if (!rawLinks) return;
 
-    const targets = rawLinks.split(',').map(name => name.trim()).filter(name => name !== "");
+    const targets = rawLinks.split(',').map(token => token.trim()).filter(token => /^\d+$/.test(token));
 
-    targets.forEach(targetName => {
-      const targetEntity = mapEntities.find(e => e.entity_name === targetName);
+    targets.forEach(targetToken => {
+      const targetNumber = parseInt(targetToken, 10);
+      const targetEntity = entityByNumber.get(targetNumber);
 
       if (targetEntity) {
-        const line = L.polyline([
-          [sourceEntity.lat, sourceEntity.lng],
-          [targetEntity.lat, targetEntity.lng]
-        ], {
-          color: '#34495e',
-          weight: 5,
+        const linkEndpoints = getLinkEndpoints(sourceEntity, targetEntity);
+        if (!linkEndpoints) return;
+
+        const line = L.polyline(linkEndpoints, {
+          color: linkColor,
+          weight: linkWeight,
           opacity: 0.7,
           interactive: false,
           pane: 'shadowPane'
         });
         line.addTo(window.infrastructureLayerGroup);
       } else {
-        console.warn(`Target link "${targetName}" not found for ${sourceEntity.entity_name}`);
+        console.warn(`Target link "${targetNumber}" not found for ${sourceEntity.entity_name}`);
       }
     });
   });
@@ -2655,12 +2886,12 @@ function saveModalSessionState(modalId, entityId = null) {
     selectedEntityId: entityId,
     modalData: modalData
   };
-  localStorage.setItem('map_modal_state', JSON.stringify(state));
+  writeUserLocal('map_modal_state', JSON.stringify(state));
 }
 
 
 function clearModalSessionState() {
-  localStorage.removeItem('map_modal_state');
+  removeUserLocal('map_modal_state');
 }
 
 
@@ -2741,7 +2972,7 @@ function bindModalSessionAutoSave() {
 
 
 async function restoreModalState() {
-  const saved = localStorage.getItem('map_modal_state');
+  const saved = readUserLocal('map_modal_state');
   if (!saved) return;
 
   try {

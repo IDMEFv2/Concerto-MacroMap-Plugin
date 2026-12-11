@@ -6,6 +6,10 @@ import pkg_resources
 from typing import Any
 from prewikka import view, error
 
+from .views_state import UNRECOGNISED_USER_ERROR
+
+USECASE_MAX_NAME_LENGTH = 120
+
 
 class PresetsViewMixin(object):
     def _get_presets_dir(self):
@@ -75,6 +79,99 @@ class PresetsViewMixin(object):
         }
 
 
+    def _get_usecases_dir(self, create=False):
+        user_dir = self._get_user_storage_dir(create)
+        if user_dir is None:
+            return None
+        usecases_dir = os.path.join(user_dir, "csv")
+        if create:
+            os.makedirs(usecases_dir, exist_ok=True)
+        return usecases_dir
+
+
+    def _clean_usecase_filename(self, raw_filename: Any):
+        """Valid name of a saved use case, None if the name cannot be used as a file name."""
+        filename = str(raw_filename or "").strip()
+        if not filename or len(filename) > USECASE_MAX_NAME_LENGTH:
+            return None
+        if filename != os.path.basename(filename) or "\\" in filename or filename.startswith("."):
+            return None
+        if any(ord(char) < 32 for char in filename):
+            return None
+        if not filename.lower().endswith(".csv") or len(filename) == len(".csv"):
+            return None
+        return filename
+
+
+    def _save_usecase(self, filename, csv_content):
+        """Saves the use case in the user folder. Returns (saved_name, replaced, skip_reason)."""
+        if self._get_user_storage_dir() is None:
+            return None, False, "User not recognised"
+
+        safe_name = self._clean_usecase_filename(filename)
+        if safe_name is None:
+            return None, False, "Invalid file name"
+
+        usecases_dir = self._get_usecases_dir(create=True)
+        target_path = os.path.join(usecases_dir, safe_name)
+        replaced = os.path.isfile(target_path)
+
+        temp_path = target_path + ".tmp"
+        with open(temp_path, "w", encoding="utf-8", newline="") as usecase_file:
+            usecase_file.write(csv_content)
+        os.replace(temp_path, target_path)
+        return safe_name, replaced, None
+
+
+    def _resolve_usecase_path(self, raw_filename):
+        usecases_dir = self._get_usecases_dir()
+        safe_name = self._clean_usecase_filename(raw_filename)
+        if usecases_dir is None or safe_name is None:
+            raise error.PrewikkaUserError(_("Operation refused"), message=_("Use case not found"))
+        return safe_name, os.path.join(usecases_dir, safe_name)
+
+
+    @view.route("/macro_map/list_usecases", methods=["GET"])
+    def list_usecases(self):
+        usecases_dir = self._get_usecases_dir()
+        if usecases_dir is None or not os.path.isdir(usecases_dir):
+            return {"status": "success", "usecases": []}
+
+        usecases = []
+        for name in os.listdir(usecases_dir):
+            path = os.path.join(usecases_dir, name)
+            if name.lower().endswith(".csv") and os.path.isfile(path):
+                usecases.append({"filename": name, "modified": os.path.getmtime(path)})
+
+        usecases.sort(key=lambda item: item["modified"], reverse=True)
+        return {"status": "success", "usecases": usecases}
+
+
+    @view.route("/macro_map/load_usecase", methods=["POST"])
+    def load_usecase(self):
+        safe_name, file_path = self._resolve_usecase_path(env.request.parameters.get("filename"))
+        if not os.path.isfile(file_path):
+            raise error.PrewikkaUserError(_("Operation refused"), message=_("Use case not found"))
+
+        with open(file_path, "r", encoding="utf-8-sig") as usecase_file:
+            csv_content = usecase_file.read()
+
+        return {"status": "success", "filename": safe_name, "csv_content": csv_content}
+
+
+    @view.route("/macro_map/delete_usecase", methods=["POST"])
+    def delete_usecase(self):
+        if self._get_user_storage_dir() is None:
+            return dict(UNRECOGNISED_USER_ERROR)
+
+        safe_name, file_path = self._resolve_usecase_path(env.request.parameters.get("filename"))
+        if not os.path.isfile(file_path):
+            raise error.PrewikkaUserError(_("Operation refused"), message=_("Use case not found"))
+
+        os.remove(file_path)
+        return {"status": "success", "filename": safe_name}
+
+
     @view.route("/macro_map/download_sample", methods=["POST"])
     def download_sample(self):
         fmt = env.request.parameters.get("format")
@@ -132,5 +229,15 @@ class PresetsViewMixin(object):
         if user_obj:
             user_id = user_obj.id
 
-        return self._db.save_assets_on_db(user_id, csv_content)
+        result = self._db.save_assets_on_db(user_id, csv_content)
+
+        # The use case is saved only after the CSV passed the validation.
+        filename = env.request.parameters.get("filename")
+        saved_name, replaced, skip_reason = (None, False, None)
+        if filename:
+            saved_name, replaced, skip_reason = self._save_usecase(filename, csv_content)
+        result["usecase_saved_as"] = saved_name
+        result["usecase_replaced"] = replaced
+        result["usecase_not_saved_reason"] = skip_reason
+        return result
 

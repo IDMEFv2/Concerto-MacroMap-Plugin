@@ -8,6 +8,8 @@ import pkg_resources
 
 from prewikka import log, view
 
+from .views_state import UNRECOGNISED_USER_ERROR
+
 
 ICON_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 MAX_SVG_BYTES = 50 * 1024
@@ -68,13 +70,19 @@ class IconsViewMixin(object):
     def _get_default_icons_dir(self):
         return pkg_resources.resource_filename(__name__, "htdocs/assets/default_icons")
 
-    def _get_custom_icons_dir(self):
-        icons_dir = "/tmp/prewikka_macro_map/custom_icons"
-        os.makedirs(icons_dir, exist_ok=True)
+    def _get_custom_icons_dir(self, create=False):
+        """Custom icons folder of the current user; None if the user is not recognised."""
+        user_dir = self._get_user_storage_dir(create)
+        if user_dir is None:
+            return None
+
+        icons_dir = os.path.join(user_dir, "custom_icons")
+        if create:
+            os.makedirs(icons_dir, exist_ok=True)
         return icons_dir
 
     def _list_icon_names(self, icons_dir):
-        if not os.path.isdir(icons_dir):
+        if not icons_dir or not os.path.isdir(icons_dir):
             return []
 
         icon_names = []
@@ -134,7 +142,8 @@ class IconsViewMixin(object):
 
     def _find_icon_origin(self, icon_name):
         """Where an icon with this name already exists: 'custom', 'default' or None."""
-        if os.path.isfile(os.path.join(self._get_custom_icons_dir(), icon_name + ".svg")):
+        custom_icons_dir = self._get_custom_icons_dir()
+        if custom_icons_dir and os.path.isfile(os.path.join(custom_icons_dir, icon_name + ".svg")):
             return "custom"
         if os.path.isfile(os.path.join(self._get_default_icons_dir(), icon_name + ".svg")):
             return "default"
@@ -234,10 +243,11 @@ class IconsViewMixin(object):
             return "error", ["The name must be 1-40 characters: letters, digits, '-' or '_'."], None
         return self._validate_svg(svg_text)
 
-    def _get_custom_bindings_path(self):
-        storage_dir = "/tmp/prewikka_macro_map"
-        os.makedirs(storage_dir, exist_ok=True)
-        return os.path.join(storage_dir, "custom_bindings.json")
+    def _get_custom_bindings_path(self, create=False):
+        user_dir = self._get_user_storage_dir(create)
+        if user_dir is None:
+            return None
+        return os.path.join(user_dir, "custom_bindings.json")
 
     def _load_binding_data(self):
         """Return (vocabularies, default_bindings) from the packaged JSON."""
@@ -250,8 +260,12 @@ class IconsViewMixin(object):
         return binding_data.get("vocabularies", {}), binding_data.get("default_bindings", [])
 
     def _read_custom_bindings(self):
+        bindings_path = self._get_custom_bindings_path()
+        if bindings_path is None:
+            return []
+
         try:
-            with open(self._get_custom_bindings_path(), "r", encoding="utf-8") as bindings_file:
+            with open(bindings_path, "r", encoding="utf-8") as bindings_file:
                 custom_bindings = json.load(bindings_file)
         except (OSError, ValueError):
             return []
@@ -274,7 +288,9 @@ class IconsViewMixin(object):
         return [binding["value"] for binding in self._get_merged_bindings() if binding["type"] == binding_type and binding["icon"]]
 
     def _write_custom_bindings(self, custom_bindings):
-        bindings_path = self._get_custom_bindings_path()
+        bindings_path = self._get_custom_bindings_path(create=True)
+        if bindings_path is None:
+            raise OSError("User not recognised")
         file_descriptor, temporary_path = tempfile.mkstemp(dir=os.path.dirname(bindings_path), suffix=".tmp")
         with os.fdopen(file_descriptor, "w", encoding="utf-8") as temporary_file:
             json.dump(custom_bindings, temporary_file, ensure_ascii=False)
@@ -345,6 +361,9 @@ class IconsViewMixin(object):
 
     @view.route("/macro_map/save_icon", methods=["POST"])
     def save_icon(self):
+        if self._get_user_storage_dir() is None:
+            return dict(UNRECOGNISED_USER_ERROR)
+
         icon_name = (env.request.parameters.get("name") or "").strip()
         overwrite = str(env.request.parameters.get("overwrite", "")).lower() in ("1", "true")
 
@@ -358,7 +377,11 @@ class IconsViewMixin(object):
         if not is_generic and binding_value not in self._load_binding_data()[0].get(binding_type, []):
             return {"status": "error", "message": "Invalid category for this type."}
 
-        icons_dir = self._get_custom_icons_dir()
+        try:
+            icons_dir = self._get_custom_icons_dir(create=True)
+        except OSError as write_error:
+            return {"status": "error", "message": "FileSystem Error: %s" % write_error}
+
         icon_path = os.path.join(icons_dir, icon_name + ".svg")
         if os.path.isfile(icon_path) and not overwrite:
             return {"status": "error", "message": "A custom icon with this name already exists."}
@@ -384,6 +407,9 @@ class IconsViewMixin(object):
 
     @view.route("/macro_map/delete_icon", methods=["POST"])
     def delete_icon(self):
+        if self._get_user_storage_dir() is None:
+            return dict(UNRECOGNISED_USER_ERROR)
+
         icon_name = (env.request.parameters.get("name") or "").strip()
         if not ICON_NAME_PATTERN.match(icon_name):
             return {"status": "error", "message": "Invalid icon name."}
@@ -402,6 +428,9 @@ class IconsViewMixin(object):
 
     @view.route("/macro_map/reset_icons", methods=["POST"])
     def reset_icons(self):
+        if self._get_user_storage_dir() is None:
+            return dict(UNRECOGNISED_USER_ERROR)
+
         scope = env.request.parameters.get("scope")
         if scope not in ("overrides", "all"):
             return {"status": "error", "message": "Invalid reset scope."}

@@ -16,17 +16,19 @@ class FieldGroup(Enum):
 DIRECTIONS_ALLOWED = {"Up", "Down", "Left", "Right"}
 
 FIELD_GROUP_MAP = {
-    "Town": FieldGroup.FreeText,
+    "Number": FieldGroup.Integers,
+
+    "Location": FieldGroup.FreeText,
 
     "Latitude": FieldGroup.Coordinates,
     "Longitude": FieldGroup.Coordinates,
 
-    "NamePosition": FieldGroup.Directions,
-    "AlertPosition": FieldGroup.Directions,
+    "NamePos": FieldGroup.Directions,
+    "AlertPos": FieldGroup.Directions,
 
     "IconSize": FieldGroup.Integers,
-    "NameVisibleZoom": FieldGroup.Integers,
-    "AlertVisibleZoom": FieldGroup.Integers,
+    "NameZoom": FieldGroup.Integers,
+    "AlertZoom": FieldGroup.Integers,
 
     # "Icon": FieldGroup.Icon,  # none for now
 }
@@ -34,17 +36,19 @@ FIELD_GROUP_MAP = {
 
 
 class MacroMapDatabase(database.DatabaseHelper):
-    REQUIRED_COLUMNS = ["EntityName", "Town", "Nationality", "Latitude", "Longitude"]
+    REQUIRED_COLUMNS = ["Number", "EntityName", "Location", "Nationality", "Latitude", "Longitude"]
 
     OPTIONAL_DEFAULTS = {
         "Icon": "Airport",
         "IconSize": "32",
-        "NamePosition": "Up",
-        "NameVisibleZoom": "7",
-        "AlertPosition": "Right",
-        "AlertVisibleZoom": "7",
+        "NamePos": "Up",
+        "NameZoom": "7",
+        "AlertPos": "Right",
+        "AlertZoom": "7",
         "LinksTo": "",
     }
+
+    KNOWN_COLUMNS = frozenset(REQUIRED_COLUMNS) | frozenset(OPTIONAL_DEFAULTS)
 
     def save_assets_on_db(self, user_id: str, csv_content: str):
         validation = self.validate_assets(csv_content)
@@ -55,7 +59,8 @@ class MacroMapDatabase(database.DatabaseHelper):
         return {
             "status": "success",
             "message": "CSV validated (not saved yet)",
-            "assets": validation.get("assets", [])
+            "assets": validation.get("assets", []),
+            "ignored_columns": validation.get("ignored_columns", [])
         }
 
     def validate_assets(self, csv_content: str):
@@ -69,11 +74,23 @@ class MacroMapDatabase(database.DatabaseHelper):
                         "\n" + _("Missing required columns: ") + ", ".join(missing_cols)
             )
 
+        # Unknown columns are not an error, but the user is told they were ignored.
+        ignored_columns = [c for c in header if c and c not in self.KNOWN_COLUMNS]
+
         message = ""
         normalized_assets = []
+        first_row_by_number = {}
 
         for idx, row in enumerate(rows, start=2):
             row_errors = self._validate_row(row)
+
+            number = self._as_int(row.get("Number"))
+            if number is not None and number >= 1:
+                if number in first_row_by_number:
+                    row_errors.append(f"- Number: {number} is already used in row {first_row_by_number[number]}")
+                else:
+                    first_row_by_number[number] = idx
+
             if row_errors:
                 message += f"\nRow {idx}:"
                 for e in row_errors:
@@ -92,7 +109,8 @@ class MacroMapDatabase(database.DatabaseHelper):
             "status": "success",
             "header": header,
             "rows_count": len(rows),
-            "assets": normalized_assets
+            "assets": normalized_assets,
+            "ignored_columns": ignored_columns
         }
 
     def _parse_csv(self, csv_content: str):
@@ -128,15 +146,16 @@ class MacroMapDatabase(database.DatabaseHelper):
         entity_name = (row.get("EntityName") or "").strip()
         icon_value = self._get_optional_value(row, "Icon")
         icon_size_value = self._get_optional_value(row, "IconSize")
-        name_position_value = self._get_optional_value(row, "NamePosition")
-        name_visible_zoom_value = self._get_optional_value(row, "NameVisibleZoom")
-        alert_position_value = self._get_optional_value(row, "AlertPosition")
-        alert_visible_zoom_value = self._get_optional_value(row, "AlertVisibleZoom")
+        name_position_value = self._get_optional_value(row, "NamePos")
+        name_visible_zoom_value = self._get_optional_value(row, "NameZoom")
+        alert_position_value = self._get_optional_value(row, "AlertPos")
+        alert_visible_zoom_value = self._get_optional_value(row, "AlertZoom")
         links_to_value = self._get_optional_value(row, "LinksTo")
 
         return {
+            "number": self._as_int(row.get("Number")),
             "name": entity_name,
-            "town": (row.get("Town") or "").strip(),
+            "location": (row.get("Location") or "").strip(),
             "lat": self._as_float(row.get("Latitude")),
             "lng": self._as_float(row.get("Longitude")),
             "iconType": str(icon_value).strip(),  # no validation yet
@@ -153,18 +172,19 @@ class MacroMapDatabase(database.DatabaseHelper):
     def _validate_row(self, row: Dict[str, Any]) -> List[str]:
         errors: List[str] = []
 
+        errors.extend(self._validate_positive_int("Number", row.get("Number")))
         errors.extend(self._validate_free_text("EntityName", row.get("EntityName")))
-        errors.extend(self._validate_free_text("Town", row.get("Town")))
+        errors.extend(self._validate_free_text("Location", row.get("Location")))
 
         errors.extend(self._validate_coordinates(row))
 
-        errors.extend(self._validate_directions("NamePosition", self._get_optional_value(row, "NamePosition")))
-        errors.extend(self._validate_directions("AlertPosition", self._get_optional_value(row, "AlertPosition")))
+        errors.extend(self._validate_directions("NamePos", self._get_optional_value(row, "NamePos")))
+        errors.extend(self._validate_directions("AlertPos", self._get_optional_value(row, "AlertPos")))
 
         errors.extend(self._validate_non_negative_int("IconSize", self._get_optional_value(row, "IconSize")))
 
-        errors.extend(self._validate_int_range("NameVisibleZoom", self._get_optional_value(row, "NameVisibleZoom"), 3, 12))
-        errors.extend(self._validate_int_range("AlertVisibleZoom", self._get_optional_value(row, "AlertVisibleZoom"), 3, 12))
+        errors.extend(self._validate_int_range("NameZoom", self._get_optional_value(row, "NameZoom"), 3, 12))
+        errors.extend(self._validate_int_range("AlertZoom", self._get_optional_value(row, "AlertZoom"), 3, 12))
 
         return errors
 
@@ -215,6 +235,14 @@ class MacroMapDatabase(database.DatabaseHelper):
         if s not in DIRECTIONS_ALLOWED:
             allowed = ", ".join(sorted(DIRECTIONS_ALLOWED))
             return [f"- {field}: must be one of [{allowed}]"]
+        return []
+
+    def _validate_positive_int(self, field: str, value: Any) -> List[str]:
+        n = self._as_int(value)
+        if n is None:
+            return [f"- {field}: must be an integer"]
+        if n < 1:
+            return [f"- {field}: must be 1 or greater"]
         return []
 
     def _validate_non_negative_int(self, field: str, value: Any) -> List[str]:

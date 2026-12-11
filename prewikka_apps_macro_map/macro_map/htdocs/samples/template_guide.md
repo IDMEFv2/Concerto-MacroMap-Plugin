@@ -30,19 +30,19 @@ This structure is identical across all supported file formats.
 The complete CSV header is:
 
 ```
-EntityName;Town;Nationality;Latitude;Longitude;Icon;IconSize;NamePosition;NameVisibleZoom;AlertPosition;AlertVisibleZoom;LinksTo
+Number;EntityName;Nationality;Location;Latitude;Longitude;Icon;IconSize;NamePos;NameZoom;AlertPos;AlertZoom;LinksTo
 ```
 
 Only the following columns are strictly required and must always be present:
 
 ```
-EntityName;Town;Nationality;Latitude;Longitude
+Number;EntityName;Nationality;Location;Latitude;Longitude
 ```
 
 The following columns are optional and can be omitted from the file header:
 
 ```
-Icon;IconSize;NamePosition;NameVisibleZoom;AlertPosition;AlertVisibleZoom;LinksTo
+Icon;IconSize;NamePos;NameZoom;AlertPos;AlertZoom;LinksTo
 ```
 
 If one optional column is missing (or empty in a row), the system automatically applies these defaults:
@@ -53,9 +53,20 @@ Airport;32;Up;7;Right;7;
 
 For `LinksTo`, the default is an empty string.
 
+Columns whose name is not in the lists above are ignored: the upload still succeeds, and a message lists the ignored columns (useful to spot a misspelled column name, whose values would otherwise be replaced by the defaults).
+
 ---
 
 ## Field Details
+
+### Number
+- **Description:** Identifier of the asset, used by the `LinksTo` column of the other assets to refer to it
+- **Type:** Integer
+- **Rules:**
+  - Required, must be an integer greater than or equal to **1**
+  - Must be unique in the file: a repeated number rejects the import
+
+---
 
 ### EntityName
 - **Description:** Display name of the asset shown on the map, and logical identifier used to associate alerts and rules
@@ -67,8 +78,8 @@ For `LinksTo`, the default is an empty string.
 
 ---
 
-### Town
-- **Description:** City or town name where the asset is located
+### Location
+- **Description:** Name of the place where the asset is located
 - **Type:** Text
 - **Rules:**
   - Must not be empty
@@ -77,10 +88,10 @@ For `LinksTo`, the default is an empty string.
 
 ### Nationality
 - **Description:** Country or region code used to display a flag badge on the marker icon
-- **Type:** Text (optional)
+- **Type:** Text
 - **Rules:**
-  - Not validated at import time
-  - Can be empty (leave the field blank)
+  - The column is required, but its value can be empty (leave the field blank)
+  - The value is not validated at import time
   - Should follow the ISO 3166-1 alpha-2 standard (e.g. `fr`, `us`, `de`, `it`), but exceptions are allowed for special regions, organizations, or subnational flags if present in the system
   - If the code does not correspond to an available flag image, the badge is automatically hidden
 - **Notable exceptions:**
@@ -147,7 +158,7 @@ For `LinksTo`, the default is an empty string.
 
 ---
 
-### NamePosition
+### NamePos
 - **Description:** Position of the name label relative to the marker
 - **Type:** Enum
 - **Rules:**
@@ -161,7 +172,7 @@ For `LinksTo`, the default is an empty string.
 
 ---
 
-### NameVisibleZoom
+### NameZoom
 - **Description:** Minimum zoom level at which the name label becomes visible
 - **Type:** Integer
 - **Rules:**
@@ -172,7 +183,7 @@ For `LinksTo`, the default is an empty string.
 
 ---
 
-### AlertPosition
+### AlertPos
 - **Description:** Position of the alert badge relative to the marker
 - **Type:** Enum
 - **Rules:**
@@ -186,7 +197,7 @@ For `LinksTo`, the default is an empty string.
 
 ---
 
-### AlertVisibleZoom
+### AlertZoom
 - **Description:** Minimum zoom level at which the alert badge becomes visible
 - **Type:** Integer
 - **Rules:**
@@ -198,15 +209,15 @@ For `LinksTo`, the default is an empty string.
 ---
 
 ### LinksTo
-- **Description:** Comma-separated list of `EntityName` values that this asset is visually connected to on the map (infrastructure links drawn as lines)
+- **Description:** Comma-separated list of `Number` values of the assets that this asset is visually connected to on the map (infrastructure links drawn as lines)
 - **Type:** Text (optional)
 - **Rules:**
   - Optional field
   - Not validated at import time
   - Can be empty (leave the field blank or use `""`)
   - Default value: empty string
-  - Each value must correspond to the `EntityName` of another asset present on the map; unresolved names are silently ignored
-- **Example:** `Entity A,Entity B`
+  - Each value must be the `Number` of another asset in the file; unresolved or non-numeric values are silently ignored
+- **Example:** `2,5` (links to the assets numbered 2 and 5)
 
 ---
 
@@ -230,29 +241,31 @@ Zoom levels define **when** labels and badges appear on the map.
 
 | Field             | Type     | Valid Values / Rules                             |
 |-------------------|----------|--------------------------------------------------|
+| Number            | Integer  | ≥ 1, unique in the file                          |
 | EntityName        | Text     | Non-empty; serves as both display name and alert identifier |
-| Town              | Text     | Non-empty                                        |
+| Location          | Text     | Non-empty                                        |
 | Nationality       | Text     | ISO 3166-1 alpha-2 country code (e.g. `fr`)      |
 | Latitude          | Number   | -90 to 90                                        |
 | Longitude         | Number   | -180 to 180                                      |
 | Icon              | Text     | Administration, Airport, Bank, Hospital, Industry, Nuclear, Port, Radar, Telecom, Water, Drone |
 | IconSize          | Integer  | ≥ 0                                              |
-| NamePosition      | Enum     | Up, Down, Left, Right                            |
-| NameVisibleZoom   | Integer  | 3 to 12                                          |
-| AlertPosition     | Enum     | Up, Down, Left, Right                            |
-| AlertVisibleZoom  | Integer  | 3 to 12                                          |
-| LinksTo           | Text     | Comma-separated list of EntityName values, can be an empty string |
+| NamePos           | Enum     | Up, Down, Left, Right                            |
+| NameZoom          | Integer  | 3 to 12                                          |
+| AlertPos          | Enum     | Up, Down, Left, Right                            |
+| AlertZoom         | Integer  | 3 to 12                                          |
+| LinksTo           | Text     | Comma-separated list of Number values, can be an empty string |
 
 ---
 
 ## Common Errors
 
-- Missing or misspelled field names
-- Empty `EntityName` or `Town` field
+- Missing or misspelled field names (a misspelled optional column is ignored and its values are replaced by the defaults)
+- Missing or repeated `Number`
+- Empty `EntityName` or `Location` field
 - Latitude or Longitude outside the valid range
 - Invalid enum values (e.g. `UP` instead of `Up`)
 - Non-integer zoom values
-- `LinksTo` referencing an `EntityName` not present on the map (silently ignored at runtime, but the link will not be drawn)
+- `LinksTo` referencing a `Number` not present in the file (silently ignored at runtime, but the link will not be drawn)
 - `Nationality` using an invalid or unsupported country code (the flag badge will be hidden automatically)
 
 If any validation error is detected, the import is rejected.

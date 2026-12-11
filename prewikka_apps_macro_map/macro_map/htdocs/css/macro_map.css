@@ -416,13 +416,62 @@
   padding-bottom: 1rem;
 }
 
-.town-tooltip {
+.location-tooltip {
   font-size: 1.2rem;
   font-weight: bold;
 }
 
 .drone-tooltip {
   font-size: 1.2rem;
+}
+
+.area-tooltip {
+  font-size: 1.2rem;
+  max-width: 320px;
+  white-space: normal;
+}
+
+.area-tooltip-categories {
+  font-weight: bold;
+}
+
+/* "Alert areas" modal: number, category, colour, origin, remove */
+#area-colors-modal {
+  --area-colors-modal-min-width: 80rem;
+  min-width: min(95vw, var(--area-colors-modal-min-width));
+}
+
+.icon-bulk-head.area-grid,
+.icon-bulk-row-main.area-grid {
+  grid-template-columns: 3rem minmax(0, 2.4fr) 12rem 9rem 3.5rem;
+}
+
+.area-colour-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.area-colour-cell input[type="color"] {
+  width: 48px;
+  height: 34px;
+  padding: 2px;
+}
+
+.area-hex {
+  font-family: monospace;
+  font-size: 1.1rem;
+  color: #5b6676;
+}
+
+.area-category-select {
+  width: 100%;
+}
+
+.icon-chip-new {
+  background: #fff4d6;
+  border-color: #e0b84a;
+  color: #7a5b00;
 }
 
 .switch {
@@ -1161,4 +1210,9 @@ div.prewikka-view-config {
   .icon-bulk-message {
     margin-left: 0;
   }
+}
+
+.usecase-hint {
+  color: #666;
+  font-size: 1rem;
 }

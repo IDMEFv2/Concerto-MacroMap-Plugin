@@ -65,6 +65,38 @@ async function fetchIndependentTargetsBulk(dates) {
 }
 
 
+async function fetchAlertAreasBulk(dates) {
+  return $.ajax({
+    url: "/macro_map/get_alert_areas_bulk",
+    type: "POST",
+    dataType: "json",
+    data: {
+      start_date: dates.start_date,
+      end_date: dates.end_date
+    }
+  });
+}
+
+
+async function fetchAreaColors() {
+  return $.ajax({
+    url: "/macro_map/get_area_colors",
+    type: "GET",
+    dataType: "json"
+  });
+}
+
+
+async function postAreaColorRows(rows) {
+  return $.ajax({
+    url: "/macro_map/save_area_colors",
+    type: "POST",
+    dataType: "json",
+    data: { rows: JSON.stringify(rows) }
+  });
+}
+
+
 async function getMacroDates() {
   var dates = await getMacroTime();
 
