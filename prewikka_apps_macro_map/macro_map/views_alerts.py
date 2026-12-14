@@ -225,7 +225,7 @@ class AlertsViewMixin(object):
         query_fields = [
             "idmefv2.id",
             "idmefv2.description",
-            "idmefv2.source.category",
+            "idmefv2.category",
             "idmefv2.target.polygon",
             "idmefv2.target.circle",
         ]

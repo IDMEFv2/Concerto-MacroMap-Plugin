@@ -412,6 +412,21 @@ function evaluateRegexRule(rule, entity, ctx) {
 }
 
 
+// "lat, lng" and, when the CSV gave it, the altitude in metres (it does not affect the position).
+function formatEntityCoordinates(entity) {
+  const latitude = Number(entity?.lat);
+  const longitude = Number(entity?.lng);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return "";
+
+  const coordinates = `${Number(latitude.toFixed(6))}, ${Number(longitude.toFixed(6))}`;
+  const altitude = entity.altitude;
+  if (altitude === null || altitude === undefined || altitude === "" || !Number.isFinite(Number(altitude))) {
+    return coordinates;
+  }
+  return `${coordinates}, ${Number(Number(altitude).toFixed(2))} m`;
+}
+
+
 function resolveColorByRules(entity) {
   const rules = entity?.rules || [];
   const ctx = {};

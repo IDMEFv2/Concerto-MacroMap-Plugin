@@ -6,18 +6,23 @@
 const ALERT_AREAS_PANE = "alertAreasPane";
 const ALERT_AREAS_PANE_Z_INDEX = 450;
 const DEFAULT_AREA_OPACITY_PERCENT = 25;
-const MIN_AREA_OPACITY_PERCENT = 5;
-const MAX_AREA_OPACITY_PERCENT = 60;
+// Only technical bounds: the user chooses the value, the defaults are just a good starting point.
+const MIN_AREA_OPACITY_PERCENT = 0;
+const MAX_AREA_OPACITY_PERCENT = 100;
 const DEFAULT_AREA_BORDER_WEIGHT = 2;
-const MIN_AREA_BORDER_WEIGHT = 1;
-const MAX_AREA_BORDER_WEIGHT = 10;
+const MIN_AREA_BORDER_WEIGHT = 0;
+const MAX_AREA_BORDER_WEIGHT = 50;
+const AREA_FILL_PATTERNS = [["solid", "Solid"], ["diagonal", "Diagonal lines"], ["cross", "Cross-hatch"], ["dots", "Dots"]];
+const AREA_BORDER_STYLES = [["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]];
+const AREA_SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const AREA_PATTERN_TILE_SIZE = 8;
 
 let areaFillOpacityPercent = DEFAULT_AREA_OPACITY_PERCENT;
 let areaBorderWeight = DEFAULT_AREA_BORDER_WEIGHT;
 let showAlertAreas = true;
 let alertAreasGroup = null;
 let alertAreaLayers = new Map();
-let areaColorByCategory = new Map();
+let areaStyleByCategory = new Map();
 let areaUnassignedColor = null;
 let areaCategories = [];
 let areaDefaultColors = [];
@@ -39,25 +44,117 @@ function createAlertAreasPane() {
 }
 
 
+// A whole number brought inside the bounds; fallback when the text is not a number.
+function clampAreaNumber(rawValue, minimum, maximum, fallback) {
+  const parsedValue = parseInt(rawValue, 10);
+  if (!Number.isInteger(parsedValue)) return fallback;
+  return Math.min(maximum, Math.max(minimum, parsedValue));
+}
+
+
 function normalizeAreaOpacityPercent(value) {
-  const opacityPercent = parseInt(value, 10);
-  const isValid = Number.isInteger(opacityPercent) && opacityPercent >= MIN_AREA_OPACITY_PERCENT && opacityPercent <= MAX_AREA_OPACITY_PERCENT;
-  return isValid ? opacityPercent : DEFAULT_AREA_OPACITY_PERCENT;
+  return clampAreaNumber(value, MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT, DEFAULT_AREA_OPACITY_PERCENT);
 }
 
 
 function normalizeAreaBorderWeight(value) {
-  const borderWeight = parseInt(value, 10);
-  const isValid = Number.isInteger(borderWeight) && borderWeight >= MIN_AREA_BORDER_WEIGHT && borderWeight <= MAX_AREA_BORDER_WEIGHT;
-  return isValid ? borderWeight : DEFAULT_AREA_BORDER_WEIGHT;
+  return clampAreaNumber(value, MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT, DEFAULT_AREA_BORDER_WEIGHT);
+}
+
+
+// Own values of the category win; an empty value uses the general one of Global Settings.
+function buildAreaPathStyle(style) {
+  const borderWeight = style.border ?? areaBorderWeight;
+  return {
+    color: style.color,
+    weight: borderWeight,
+    fillColor: style.color,
+    fillOpacity: (style.opacity ?? areaFillOpacityPercent) / 100,
+    ...getLineStyleOptions(style.borderStyle, borderWeight)
+  };
+}
+
+
+// With round line caps a dash of length 1 is drawn as a dot as wide as the border.
+// Dash pattern and line cap of a line style; shared by the area borders and the links.
+function getLineStyleOptions(lineStyle, lineWeight) {
+  return {
+    dashArray: getAreaDashArray(lineStyle, lineWeight),
+    lineCap: lineStyle === "dashed" ? "butt" : "round"
+  };
+}
+
+
+function getAreaDashArray(borderStyle, borderWeight) {
+  if (borderStyle === "dashed") return `${Math.max(borderWeight * 4, 8)} ${Math.max(borderWeight * 3, 6)}`;
+  if (borderStyle === "dotted") return `1 ${Math.max(borderWeight * 2, 4)}`;
+  return null;
+}
+
+
+function createAreaPatternElement(patternName, color, patternId) {
+  const pattern = document.createElementNS(AREA_SVG_NAMESPACE, "pattern");
+  pattern.setAttribute("id", patternId);
+  pattern.setAttribute("patternUnits", "userSpaceOnUse");
+  pattern.setAttribute("width", AREA_PATTERN_TILE_SIZE);
+  pattern.setAttribute("height", AREA_PATTERN_TILE_SIZE);
+
+  const middle = AREA_PATTERN_TILE_SIZE / 2;
+  const addLine = (x1, y1, x2, y2, strokeWidth) => {
+    const line = document.createElementNS(AREA_SVG_NAMESPACE, "line");
+    Object.entries({ x1, y1, x2, y2, stroke: color, "stroke-width": strokeWidth }).forEach(([name, value]) => line.setAttribute(name, value));
+    pattern.appendChild(line);
+  };
+
+  if (patternName === "diagonal") {
+    pattern.setAttribute("patternTransform", "rotate(45)");
+    addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 3);
+  } else if (patternName === "cross") {
+    pattern.setAttribute("patternTransform", "rotate(45)");
+    addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 2);
+    addLine(0, middle, AREA_PATTERN_TILE_SIZE, middle, 2);
+  } else {
+    const dot = document.createElementNS(AREA_SVG_NAMESPACE, "circle");
+    Object.entries({ cx: middle, cy: middle, r: 2, fill: color }).forEach(([name, value]) => dot.setAttribute(name, value));
+    pattern.appendChild(dot);
+  }
+  return pattern;
+}
+
+
+// One pattern per name and colour, defined once in the SVG of the areas pane and shared by the areas.
+function ensureAreaFillPattern(svgRoot, patternName, color) {
+  const patternId = `area-pattern-${patternName}-${color.replace("#", "").toLowerCase()}`;
+  if (svgRoot.querySelector(`#${patternId}`)) return patternId;
+
+  let definitions = svgRoot.querySelector("defs.area-patterns");
+  if (!definitions) {
+    definitions = document.createElementNS(AREA_SVG_NAMESPACE, "defs");
+    definitions.setAttribute("class", "area-patterns");
+    svgRoot.insertBefore(definitions, svgRoot.firstChild);
+  }
+  definitions.appendChild(createAreaPatternElement(patternName, color, patternId));
+  return patternId;
+}
+
+
+// The fill is set as an inline style so that Leaflet restyling does not remove it; the path is new at every add.
+function applyAreaFillPattern(layer) {
+  const pathElement = layer.getElement && layer.getElement();
+  if (!pathElement || !pathElement.ownerSVGElement) return;
+
+  const style = layer.areaStyle;
+  if (style.fillPattern === "solid") {
+    pathElement.style.removeProperty("fill");
+    return;
+  }
+  const patternId = ensureAreaFillPattern(pathElement.ownerSVGElement, style.fillPattern, style.color);
+  pathElement.style.fill = `url(#${patternId})`;
 }
 
 
 function applyAlertAreasStyle() {
-  alertAreaLayers.forEach(layer => layer.setStyle({
-    weight: areaBorderWeight,
-    fillOpacity: areaFillOpacityPercent / 100
-  }));
+  alertAreaLayers.forEach(layer => layer.setStyle(buildAreaPathStyle(layer.areaStyle)));
 }
 
 
@@ -125,17 +222,29 @@ async function loadAreaColors() {
     areaCategories = response.categories || [];
     areaDefaultColors = response.defaults || [];
     areaColorEntries = response.colors || [];
-    areaColorByCategory = new Map(areaColorEntries.filter(entry => entry.color).map(entry => [entry.category, entry.color]));
+    areaStyleByCategory = new Map(areaColorEntries.filter(entry => entry.color).map(entry => [entry.category, areaEntryToStyle(entry)]));
   } catch (error) {
     console.error("Area colours fetch failed", error);
   }
 }
 
 
-// The first category of the alert that has a colour wins; none means the unassigned colour.
-function pickAreaColor(categories) {
-  const matchingCategory = (categories || []).find(category => areaColorByCategory.has(category));
-  return matchingCategory ? areaColorByCategory.get(matchingCategory) : areaUnassignedColor;
+function areaEntryToStyle(entry) {
+  return {
+    color: String(entry.color).toUpperCase(),
+    opacity: entry.opacity ?? null,
+    border: entry.border ?? null,
+    fillPattern: entry.fill_pattern || "solid",
+    borderStyle: entry.border_style || "solid"
+  };
+}
+
+
+// The first category of the alert that has a colour wins; none means the unassigned colour, with the general style.
+function pickAreaStyle(categories) {
+  const matchingCategory = (categories || []).find(category => areaStyleByCategory.has(category));
+  if (matchingCategory) return areaStyleByCategory.get(matchingCategory);
+  return areaUnassignedColor ? areaEntryToStyle({ color: areaUnassignedColor }) : null;
 }
 
 
@@ -158,26 +267,22 @@ function buildAreaTooltip(area) {
 }
 
 
-function buildAreaKey(area, color) {
+function buildAreaKey(area, style) {
   const geometry = area.shape === "polygon" ? area.points : [area.center, area.radius_m];
-  return JSON.stringify([area.alert_id, area.shape, geometry, color]);
+  return JSON.stringify([area.alert_id, area.shape, geometry, style]);
 }
 
 
-function createAreaLayer(area, color) {
-  const style = {
-    pane: ALERT_AREAS_PANE,
-    color: color,
-    weight: areaBorderWeight,
-    fillColor: color,
-    fillOpacity: areaFillOpacityPercent / 100
-  };
+function createAreaLayer(area, style) {
+  const pathOptions = { pane: ALERT_AREAS_PANE, ...buildAreaPathStyle(style) };
 
   const layer = area.shape === "polygon"
-    ? L.polygon(area.points, style)
-    : L.circle(area.center, { ...style, radius: area.radius_m });
+    ? L.polygon(area.points, pathOptions)
+    : L.circle(area.center, { ...pathOptions, radius: area.radius_m });
 
+  layer.areaStyle = style;
   layer.bindTooltip(buildAreaTooltip(area), { sticky: true });
+  layer.on("add", () => applyAreaFillPattern(layer));
   return layer;
 }
 
@@ -188,12 +293,12 @@ function syncAlertAreas(areas) {
   const areasToAdd = [];
 
   (areas || []).forEach(area => {
-    const color = pickAreaColor(area.categories);
-    if (!color) return;
+    const style = pickAreaStyle(area.categories);
+    if (!style) return;
 
-    const areaKey = buildAreaKey(area, color);
+    const areaKey = buildAreaKey(area, style);
     currentKeys.add(areaKey);
-    if (!alertAreaLayers.has(areaKey)) areasToAdd.push({ areaKey, area, color });
+    if (!alertAreaLayers.has(areaKey)) areasToAdd.push({ areaKey, area, style });
   });
 
   alertAreaLayers.forEach((layer, areaKey) => {
@@ -203,9 +308,9 @@ function syncAlertAreas(areas) {
     }
   });
 
-  areasToAdd.forEach(({ areaKey, area, color }) => {
+  areasToAdd.forEach(({ areaKey, area, style }) => {
     if (alertAreaLayers.has(areaKey)) return;
-    const layer = createAreaLayer(area, color);
+    const layer = createAreaLayer(area, style);
     alertAreasGroup.addLayer(layer);
     alertAreaLayers.set(areaKey, layer);
   });
@@ -224,20 +329,49 @@ async function refreshAlertAreas(dates) {
 }
 
 
-// ---- "Alert areas" modal: one row per category with its colour ----
+// ---- "Alert areas" modal: one row per category with its colour and style ----
 
-function buildAreaRowsFromEntries(entries) {
-  return entries
-    .filter(entry => entry.color)
-    .map(entry => ({ category: entry.category, color: entry.color.toUpperCase(), isNew: false }));
+function areaEntryToRow(entry) {
+  const style = areaEntryToStyle(entry);
+  return { category: entry.category, ...style, isNew: false };
 }
 
 
-// New = added in this session; Default = same colour as the packaged one; Custom = anything else.
+function buildAreaRowsFromEntries(entries) {
+  return entries.filter(entry => entry.color).map(areaEntryToRow);
+}
+
+
+// New = added in this session; Default = same values as the packaged ones; Custom = anything else.
 function getAreaRowOrigin(row) {
   if (row.isNew) return "New";
   const defaultEntry = areaDefaultColors.find(entry => entry.category === row.category);
-  return defaultEntry && defaultEntry.color.toUpperCase() === row.color ? "Default" : "Custom";
+  if (!defaultEntry) return "Custom";
+
+  const defaultRow = areaEntryToRow(defaultEntry);
+  const isSameAsDefault = ["color", "opacity", "border", "fillPattern", "borderStyle"].every(field => defaultRow[field] === row[field]);
+  return isSameAsDefault ? "Default" : "Custom";
+}
+
+
+function buildAreaOptionSelect(cssClass, options, selectedValue, title) {
+  const select = $("<select></select>").addClass("modal-input " + cssClass).attr("title", title);
+  options.forEach(([value, label]) => select.append($("<option></option>").val(value).text(label)));
+  return select.val(selectedValue);
+}
+
+
+// Empty means "use the general value of Global Settings", shown as the placeholder.
+function buildAreaNumberInput(cssClass, value, minimum, maximum, generalValue, title) {
+  return $('<input type="number" step="1">').addClass("modal-input " + cssClass)
+    .attr({ min: minimum, max: maximum, placeholder: generalValue, title: title })
+    .val(value ?? "");
+}
+
+
+// Empty or not a number means "use the general value"; a number outside the bounds is brought inside them.
+function parseAreaStyleNumber(rawValue, minimum, maximum) {
+  return clampAreaNumber(rawValue, minimum, maximum, null);
 }
 
 
@@ -273,6 +407,12 @@ function buildAreaColorRow(row, index, usedCategories) {
       $('<span class="icon-bulk-number"></span>').text(index + 1),
       categorySelect,
       colorCell,
+      buildAreaNumberInput("area-opacity-cell", row.opacity, MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT, areaFillOpacityPercent,
+        `Fill opacity (%), from ${MIN_AREA_OPACITY_PERCENT} to ${MAX_AREA_OPACITY_PERCENT}. Empty: the general value of Global Settings`),
+      buildAreaNumberInput("area-border-cell", row.border, MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT, areaBorderWeight,
+        `Border thickness, from ${MIN_AREA_BORDER_WEIGHT} to ${MAX_AREA_BORDER_WEIGHT}. Empty: the general value of Global Settings`),
+      buildAreaOptionSelect("area-fill-pattern-select", AREA_FILL_PATTERNS, row.fillPattern, "Fill pattern"),
+      buildAreaOptionSelect("area-border-style-select", AREA_BORDER_STYLES, row.borderStyle, "Border style"),
       $("<span></span>").append(originChip),
       $('<button type="button" class="btn btn-danger area-row-remove" title="Remove row">X</button>')
     )
@@ -290,7 +430,7 @@ function updateAreaColorsSummary() {
   $("#save-area-colors-button").prop("disabled", areaColorsSaving || hasIncompleteRow);
   $("#area-colors-note").text(hasIncompleteRow
     ? "Choose a category for every new row, or remove it."
-    : "Categories without a row are drawn in grey. The first category of an alert that has a colour wins.");
+    : "Categories without a row are drawn in grey. The first category of an alert that has a colour wins. An empty Fill % or Border uses the general value.");
 }
 
 
@@ -323,7 +463,7 @@ function closeAreaColorsModal() {
 
 
 function addAreaColorRow() {
-  areaColorRows.push({ category: "", color: NEW_AREA_ROW_COLOR, isNew: true });
+  areaColorRows.push({ category: "", color: NEW_AREA_ROW_COLOR, opacity: null, border: null, fillPattern: "solid", borderStyle: "solid", isNew: true });
   renderAreaColorRows();
   $("#area-colors-body").scrollTop($("#area-colors-body")[0].scrollHeight);
 }
@@ -336,7 +476,14 @@ function restoreDefaultAreaColors() {
 
 
 async function saveAreaColorRows() {
-  const rowsToSave = areaColorRows.map(row => ({ category: row.category, color: row.color }));
+  const rowsToSave = areaColorRows.map(row => ({
+    category: row.category,
+    color: row.color,
+    opacity: row.opacity,
+    border: row.border,
+    fill_pattern: row.fillPattern,
+    border_style: row.borderStyle
+  }));
   areaColorsSaving = true;
   updateAreaColorsSummary();
 
@@ -380,6 +527,23 @@ $(document).off(".areaColors")
     const rowElement = $(this).closest(".icon-bulk-row");
     rowElement.find(".area-hex").text(row.color);
     updateAreaOriginChip(rowElement.find(".area-origin-chip"), row);
+  })
+  .on("change.areaColors", ".area-opacity-cell, .area-border-cell, .area-fill-pattern-select, .area-border-style-select", function () {
+    const row = getAreaRowFromElement(this);
+    if (!row) return;
+    const cell = $(this);
+    if (cell.hasClass("area-opacity-cell")) {
+      row.opacity = parseAreaStyleNumber(cell.val(), MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT);
+      cell.val(row.opacity ?? "");
+    } else if (cell.hasClass("area-border-cell")) {
+      row.border = parseAreaStyleNumber(cell.val(), MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT);
+      cell.val(row.border ?? "");
+    } else if (cell.hasClass("area-fill-pattern-select")) {
+      row.fillPattern = cell.val();
+    } else {
+      row.borderStyle = cell.val();
+    }
+    updateAreaOriginChip($(this).closest(".icon-bulk-row").find(".area-origin-chip"), row);
   })
   .on("click.areaColors", ".area-row-remove", function () {
     const row = getAreaRowFromElement(this);

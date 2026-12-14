@@ -2,16 +2,12 @@
   "schema": "2.D.V09",
   "unassigned_color": "#95A5A6",
   "default_colors": [
-    {"category": "Acoustic.Vibration.Seismic", "color": "#8B5A2B"},
-    {"category": "Object.SpecificScenes.Flood", "color": "#1F618D"},
-    {"category": "Object.SpecificScenes.FireVisual", "color": "#E74C3C"},
-    {"category": "Software.Detected.FireFusion", "color": "#E74C3C"},
-    {"category": "ElectroMag.Ultraviolet.FlameUV", "color": "#E74C3C"},
-    {"category": "Object.SpecificScenes.SmokeVisual", "color": "#6C5B7B"},
-    {"category": "Particulate.Aerosols.SmokeIonization", "color": "#6C5B7B"},
-    {"category": "Particulate.Aerosols.SmokePhotoelectric", "color": "#6C5B7B"},
-    {"category": "Particulate.Aerosols.Dust", "color": "#6C5B7B"},
-    {"category": "Object.SpecificScenes.Snow", "color": "#E5E8E8"},
-    {"category": "Software.Detected.Explosion", "color": "#F39C12"}
+    {"category": "Geophysical.Earthquake", "color": "#8B5A2B"},
+    {"category": "Hydro.Flood", "color": "#1F618D"},
+    {"category": "Safety.Fire", "color": "#E74C3C"},
+    {"category": "Climate.Wildfire", "color": "#E74C3C"},
+    {"category": "Safety.Explosion", "color": "#F39C12"},
+    {"category": "Meteo.Snow", "color": "#A9D6D6", "opacity": 50},
+    {"category": "Safety.Pollution", "color": "#6C5B7B"}
   ]
 }

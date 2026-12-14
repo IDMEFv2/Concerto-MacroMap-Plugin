@@ -8,6 +8,7 @@ import pkg_resources
 
 from prewikka import log, view
 
+from .idmef_schema import get_category_vocabulary
 from .views_state import UNRECOGNISED_USER_ERROR
 
 
@@ -250,14 +251,15 @@ class IconsViewMixin(object):
         return os.path.join(user_dir, "custom_bindings.json")
 
     def _load_binding_data(self):
-        """Return (vocabularies, default_bindings) from the packaged JSON."""
+        """Return (vocabularies, default_bindings): categories from the IDMEFv2 schema, default icons from the packaged JSON."""
+        vocabularies = {binding_type: get_category_vocabulary(binding_type) for binding_type in BINDING_TYPES}
         bindings_path = pkg_resources.resource_filename(__name__, "htdocs/assets/idmef_icon_bindings.json")
         try:
             with open(bindings_path, "r", encoding="utf-8") as bindings_file:
                 binding_data = json.load(bindings_file)
         except (OSError, ValueError):
-            return {}, []
-        return binding_data.get("vocabularies", {}), binding_data.get("default_bindings", [])
+            return vocabularies, []
+        return vocabularies, binding_data.get("default_bindings", [])
 
     def _read_custom_bindings(self):
         bindings_path = self._get_custom_bindings_path()

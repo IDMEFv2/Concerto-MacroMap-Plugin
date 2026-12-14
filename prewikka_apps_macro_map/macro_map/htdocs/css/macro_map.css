@@ -76,6 +76,7 @@
   flex-direction: column;
   border-radius: 8px;
   width: 40%;
+  max-height: calc(100vh - 4rem);
   background-color: white;
   /* gap: 0.5rem; */
   z-index: 32;
@@ -90,12 +91,15 @@
   padding: 1.5rem;
 }
 
+/* The body takes the height left by the header, so it follows the resize of the modal */
 .custom-modal-body {
-  max-height: calc(100vh - 300px);
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
 
 .custom-modal-header {
+  flex: 0 0 auto;
   border-top-left-radius: 8px;
   border-top-right-radius: 8px;
 }
@@ -206,19 +210,19 @@
 }
 
 .badge-box.badge-pos-right {
-  transform: translate(calc(var(--icon-radius, 1rem) + var(--badge-gap)), -50%);
+  transform: translate(calc(var(--icon-radius, 1rem) * var(--icon-scale, 1) + var(--badge-gap)), -50%);
 }
 
 .badge-box.badge-pos-left {
-  transform: translate(calc(-100% - var(--icon-radius, 1rem) - var(--badge-gap)), -50%);
+  transform: translate(calc(-100% - var(--icon-radius, 1rem) * var(--icon-scale, 1) - var(--badge-gap)), -50%);
 }
 
 .badge-box.badge-pos-up {
-  transform: translate(-50%, calc(-100% - var(--icon-radius, 1rem) - var(--badge-gap)));
+  transform: translate(-50%, calc(-100% - var(--icon-radius, 1rem) * var(--icon-scale, 1) - var(--badge-gap)));
 }
 
 .badge-box.badge-pos-down {
-  transform: translate(-50%, calc(var(--icon-radius, 1rem) + var(--badge-gap)));
+  transform: translate(-50%, calc(var(--icon-radius, 1rem) * var(--icon-scale, 1) + var(--badge-gap)));
 }
 
 .name-display {
@@ -287,7 +291,8 @@
 
 /* Rules Grid */
 .rules-container {
-  max-height: 400px;
+  flex: 1 1 auto;
+  min-height: 8rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -435,15 +440,15 @@
   font-weight: bold;
 }
 
-/* "Alert areas" modal: number, category, colour, origin, remove */
+/* "Alert areas" modal: number, category, colour, fill %, border, fill pattern, border style, origin, remove */
 #area-colors-modal {
-  --area-colors-modal-min-width: 80rem;
+  --area-colors-modal-min-width: 92rem;
   min-width: min(95vw, var(--area-colors-modal-min-width));
 }
 
 .icon-bulk-head.area-grid,
 .icon-bulk-row-main.area-grid {
-  grid-template-columns: 3rem minmax(0, 2.4fr) 12rem 9rem 3.5rem;
+  grid-template-columns: 3rem minmax(0, 2.4fr) 10.5rem 6.5rem 6.5rem 10rem 8rem 7rem 3.5rem;
 }
 
 .area-colour-cell {
@@ -682,7 +687,8 @@ div.prewikka-view-config {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 0.75rem;
-  max-height: 58vh;
+  flex: 1 1 auto;
+  min-height: 10rem;
   overflow-y: auto;
   padding: 0.25rem 0.25rem 0.25rem 0;
 }
@@ -854,6 +860,18 @@ div.prewikka-view-config {
   border-top: 1px solid #ddd;
 }
 
+/* Action bar that stays at the bottom edge of a scrolling modal body (same look as the footers above); 1.5rem = body padding.
+   It must not have a fixed width, so the negative margins widen it; the 2.5rem side padding aligns the buttons with the rows above. */
+.modal-actions-sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0 -1.5rem;
+  padding: 0.75rem 2.5rem 1rem;
+  background-color: white;
+  border-top: 1px solid #ddd;
+}
+
 .icon-footer-note {
   margin-right: auto;
   font-size: 1.2rem;
@@ -875,9 +893,18 @@ div.prewikka-view-config {
   display: none;
 }
 
+#icons-modal[data-view="library"] .icon-view-library {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 #icons-modal[data-view="bulk"] .icon-view-bulk {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 1rem;
 }
 
@@ -1021,8 +1048,8 @@ div.prewikka-view-config {
 }
 
 .icon-bulk-body {
-  height: 40rem;
-  max-height: 55vh;
+  flex: 1 1 40rem;
+  min-height: 10rem;
   overflow-y: auto;
   padding-right: 0.25rem;
 }
@@ -1214,5 +1241,5 @@ div.prewikka-view-config {
 
 .usecase-hint {
   color: #666;
-  font-size: 1rem;
+  font-size: 1.2rem;
 }

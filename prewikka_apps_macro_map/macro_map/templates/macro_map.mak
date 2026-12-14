@@ -21,20 +21,20 @@
   <div id="wrapper" class="plugin-container">
     <div class="map-controls">
       <span class="version">V${pkg_resources.get_distribution('prewikka-apps-macro_map').version}</span>
-      <button type="button" id="upload-assets" class="controls-button" title="Upload entities"
+      <button type="button" id="upload-assets" class="controls-button" title="Upload Entities"
         onclick="openUploadModal()">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
           <path d="M10 9h-6l8-9 8 9h-6v11h-4v-11zm11 11v2h-18v-2h-2v4h22v-4h-2z" />
         </svg>
       </button>
-      <button type="button" id="set-position" class="controls-button" title="Set default position"
+      <button type="button" id="set-position" class="controls-button" title="Set Default Position"
         onclick="setDefaultPosition()">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
           <path
             d="M17.715 3.533c-2.94 0-3.006-2.533-6.419-2.533-1.247 0-2.43.393-3.296.84v-1.84h-2v14.75c0 1.479.354 2.936 1.031 4.25.638-1.316.969-2.76.969-4.222v-2.778c.854-.688 2.229-1.289 3.308-1.289 3.223 0 3.676 2.41 6.549 2.41 1.856 0 3.144-1.189 3.144-1.189v-9.65c-.001 0-1.419 1.251-3.286 1.251zm1.285 7.32c-1.279.589-2.076.159-3.076-.531-.986-.679-2.336-1.61-4.616-1.61-1.118-.001-2.298.394-3.308.912v-5.386c1.354-1.167 3.551-1.885 5.54-.326 1.525 1.194 3.119 1.968 5.46 1.489v5.452zm-8 11.647c0 .829-1.79 1.5-4 1.5s-4-.671-4-1.5 1.79-1.5 4-1.5 4 .671 4 1.5z" />
         </svg>
       </button>
-      <button type="button" id="reset-position" class="controls-button" title="Reset map position"
+      <button type="button" id="reset-position" class="controls-button" title="Reset Map Position"
         onclick="resetMapPosition()">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
           <path
@@ -47,7 +47,7 @@
             d="M1 12.155c2.256 3.97 4.55 7.918 6.879 11.845h-5.379c-.829 0-1.5-.675-1.5-1.5v-10.345zm2.85.859c3.278 1.952 12.866 7.658 13.121 7.805l-5.162 2.98c-.231.132-.49.201-.751.201-.549 0-1.037-.298-1.299-.75l-5.909-10.236zm1.9-12.813c-.23-.133-.489-.201-.75-.201-.524 0-1.026.277-1.299.75l-3.5 6.062c-.133.23-.201.489-.201.749 0 .527.278 1.028.75 1.3 2.936 1.695 14.58 8.7 17.516 10.396.718.413 1.633.168 2.048-.55l3.5-6.062c.133-.23.186-.488.186-.749 0-.52-.257-1.025-.734-1.3l-17.516-10.395m.25 3.944c1.104 0 2 .896 2 2s-.896 2-2 2-2-.896-2-2 .896-2 2-2" />
         </svg>
       </button>
-      <button type="button" id="manage-area-colors" class="controls-button" title="Alert areas" onclick="openAreaColorsModal()">
+      <button type="button" id="manage-area-colors" class="controls-button" title="Alert Areas" onclick="openAreaColorsModal()">
         <svg clip-rule="evenodd" fill-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="2" width="24"
           height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path
@@ -55,7 +55,7 @@
             fill-rule="nonzero" />
         </svg>
       </button>
-      <button type="button" id="refresh-data" class="controls-button" title="Refresh data" onclick="refreshMacroData()">
+      <button type="button" id="refresh-data" class="controls-button" title="Refresh Data" onclick="refreshMacroData()">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
           <path
             d="M17.65 6.35A7.95 7.95 0 0012 4V1L7 6l5 5V7a5 5 0 11-5 5H5a7 7 0 107.75-6.95 7.05 7.05 0 014.9 1.9z" />
@@ -84,7 +84,7 @@
   <div id="upload-modal" class="crud-modal-border crud-modal" data-resizable="true">
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
-        <h3>Upload your entities into the map</h3>
+        <h3>Upload Entities</h3>
         <div class="cursor-pointer flex align-center">
           <svg id="close-upload-modal" clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round"
             stroke-miterlimit="2" width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -107,7 +107,7 @@
         <span class="bold">My use cases</span>
         <div class="flex flex-col gap-1 pl-1 pr-1">
           <select id="user-usecases-list" size="5" class="modal-input w-100" disabled></select>
-          <span id="user-usecases-empty" class="usecase-hint">No saved use cases yet. A valid CSV uploaded in Step 2 is saved here, with the name of the file.</span>
+          <span id="user-usecases-empty" class="usecase-hint">No saved use cases yet. A valid CSV uploaded in Step 2 is saved here, with the name of the file, and can then be loaded.</span>
           <div class="flex gap-1 justify-end">
             <button id="delete-usecase-button" class="btn btn-danger" type="button" disabled>Delete</button>
             <button id="load-usecase-button" class="btn btn-primary" type="button" disabled>Load</button>
@@ -137,9 +137,9 @@
             <input type="file" id="csv-file-input" accept=".csv,text/csv" style="display:none" />
           </div>
         </div>
-        <span class="usecase-hint pl-1 pr-1">A valid file is also saved in "My use cases" (a file with the same name is replaced).</span>
+        <span class="usecase-hint pl-1 pr-1">A valid file is saved in "My use cases" (a file with the same name is replaced): select it in the list and press Load to show it on the map.</span>
         <div class="flex w-100 justify-end pl-1 pr-1 align-center">
-          <button id="submit-csv-button" class="btn btn-primary" type="button">Submit</button>
+          <button id="submit-csv-button" class="btn btn-primary" type="button">Upload</button>
         </div>
       </div>
     </div>
@@ -148,7 +148,7 @@
   <div id="rules-modal" class="crud-modal-border crud-modal" data-resizable="true">
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
-        <h3>Define the entity's color rules</h3>
+        <h3 id="rules-modal-title">Color Rules</h3>
         <div class="cursor-pointer flex align-center">
           <svg id="close-rules-modal" clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round"
             stroke-miterlimit="2" width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -194,7 +194,7 @@
   <div id="settings-modal" class="crud-modal-border crud-modal" data-resizable="true">
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
-        <h3>Global Map Settings</h3>
+        <h3>Global Settings</h3>
         <div class="cursor-pointer flex align-center" onclick="closeSettingsModal()">
           <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
             width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -206,7 +206,96 @@
     </div>
     <div class="custom-modal-body">
       <div class="flex flex-col gap-1 wrap">
-        <span class="bold">Vector History Tracking</span>
+        <span class="bold">Map</span>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1 mt-1">
+          <span>Map layer:</span>
+          <select id="map-layer-select" class="modal-input" style="width: 180px;">
+            <option value="osm">OpenStreetMap</option>
+            <!-- Voyager disabled: CARTO now requires an API key (watermarks tiles without one). Pending decision with the coordinator. -->
+            <!-- <option value="voyager">Voyager</option> -->
+          </select>
+        </div>
+      </div>
+      <hr class="modal-hr">
+      <div class="flex flex-col gap-1 wrap">
+        <span class="bold">Visibility</span>
+        <div class="flex align-center justify-between pl-1 pr-1 mt-1">
+          <span>Show entity names:</span>
+          <label class="switch">
+            <input type="checkbox" id="display-entity-names" name="display-entity-names" checked />
+            <span class="slider round"></span>
+          </label>
+        </div>
+        <div class="flex align-center justify-between pl-1 pr-1 mt-1">
+          <span>Show alert badges:</span>
+          <label class="switch">
+            <input type="checkbox" id="display-alerts" name="display-alerts" checked />
+            <span class="slider round"></span>
+          </label>
+        </div>
+        <div class="flex align-center justify-between pl-1 pr-1 mt-1">
+          <span>Show sources:</span>
+          <label class="switch">
+            <input type="checkbox" id="display-drones" name="display-drones" checked />
+            <span class="slider round"></span>
+          </label>
+        </div>
+        <div class="flex align-center justify-between pl-1 pr-1 mt-1">
+          <span>Show targets:</span>
+          <label class="switch">
+            <input type="checkbox" id="display-targets" name="display-targets" checked />
+            <span class="slider round"></span>
+          </label>
+        </div>
+        <div class="flex align-center justify-between pl-1 pr-1 mt-1">
+          <span>Show alert areas:</span>
+          <label class="switch">
+            <input type="checkbox" id="show-alert-areas" name="show-alert-areas" checked />
+            <span class="slider round"></span>
+          </label>
+        </div>
+      </div>
+      <hr class="modal-hr">
+      <div class="flex flex-col gap-1 wrap">
+        <span class="bold">Icons and Labels</span>
+        <div class="flex align-center justify-between pl-1 pr-1 mt-1">
+          <span>Use global icon size:</span>
+          <label class="switch">
+            <input type="checkbox" id="enable-global-size" name="enable-global-size" checked />
+            <span class="slider round"></span>
+          </label>
+        </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span>Global size:</span>
+          <input type="number" id="global-entity-size-input" class="modal-input" style="width: 80px;" min="0"
+            value="32">
+        </div>
+        <div class="flex align-center justify-between pl-1 pr-1 mt-1">
+          <span title="Smaller icons when the map is zoomed out, slightly larger when it is zoomed in">Scale icons with zoom:</span>
+          <label class="switch">
+            <input type="checkbox" id="enable-zoom-scale" name="enable-zoom-scale" checked />
+            <span class="slider round"></span>
+          </label>
+        </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span title="Size change of the icons at each zoom breakpoint, in % of their size">Zoom step (0&ndash;40 %):</span>
+          <input type="number" id="zoom-scale-step-input" class="modal-input" style="width: 80px;" min="0" max="40"
+            value="20">
+        </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span>Alert badge font size:</span>
+          <input type="number" id="alert-display-size-input" class="modal-input" style="width: 80px;" min="1"
+            value="11">
+        </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span>Name label font size:</span>
+          <input type="number" id="name-display-size-input" class="modal-input" style="width: 80px;" min="1"
+            value="11">
+        </div>
+      </div>
+      <hr class="modal-hr">
+      <div class="flex flex-col gap-1 wrap">
+        <span class="bold">History Tracking</span>
         <div class="flex align-center justify-between pl-1 pr-1 mt-1">
           <span>Enable history tracking:</span>
           <label class="switch">
@@ -223,114 +312,63 @@
         </div>
         <div class="flex align-center justify-between gap-1 pl-1 pr-1">
           <span>Max past positions to display:</span>
-          <input type="number" id="past-positions-input" class="modal-input" style="width: 80px;" min="0" value="10">
+          <input type="number" id="past-positions-input" class="modal-input" style="width: 80px;" min="0"
+            value="10">
         </div>
-        <hr class="modal-hr">
-        <div class="flex flex-col gap-1 wrap">
-          <span class="bold">Visual Settings</span>
-          <div class="flex align-center justify-between gap-1 pl-1 pr-1 mt-1">
-            <span>Map layer:</span>
-            <select id="map-layer-select" class="modal-input" style="width: 180px;">
-              <option value="osm">OpenStreetMap</option>
-              <!-- Voyager disabled: CARTO now requires an API key (watermarks tiles without one). Pending decision with the coordinator. -->
-              <!-- <option value="voyager">Voyager</option> -->
-            </select>
-          </div>
-          <div class="flex align-center justify-between pl-1 pr-1 mt-1">
-            <span>Show entity names:</span>
-            <label class="switch">
-              <input type="checkbox" id="display-entity-names" name="display-entity-names" checked />
-              <span class="slider round"></span>
-            </label>
-          </div>
-          <div class="flex align-center justify-between pl-1 pr-1 mt-1">
-            <span>Show alerts display:</span>
-            <label class="switch">
-              <input type="checkbox" id="display-alerts" name="display-alerts" checked />
-              <span class="slider round"></span>
-            </label>
-          </div>
-          <div class="flex align-center justify-between pl-1 pr-1 mt-1">
-            <span>Show sources:</span>
-            <label class="switch">
-              <input type="checkbox" id="display-drones" name="display-drones" checked />
-              <span class="slider round"></span>
-            </label>
-          </div>
-          <div class="flex align-center justify-between pl-1 pr-1 mt-1">
-            <span>Show targets:</span>
-            <label class="switch">
-              <input type="checkbox" id="display-targets" name="display-targets" checked />
-              <span class="slider round"></span>
-            </label>
-          </div>
-          <div class="flex align-center justify-between pl-1 pr-1 mt-1">
-            <span>Apply global entity size:</span>
-            <label class="switch">
-              <input type="checkbox" id="enable-global-size" name="enable-global-size" checked />
-              <span class="slider round"></span>
-            </label>
-          </div>
-          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-            <span>Global size:</span>
-            <input type="number" id="global-entity-size-input" class="modal-input" style="width: 80px;" min="0"
-              value="32">
-          </div>
-          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-            <span>Alert badge font size:</span>
-            <input type="number" id="alert-display-size-input" class="modal-input" style="width: 80px;" min="1"
-              value="11">
-          </div>
-          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-            <span>Name label font size:</span>
-            <input type="number" id="name-display-size-input" class="modal-input" style="width: 80px;" min="1"
-              value="11">
-          </div>
-          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-            <span>Link color:</span>
-            <input type="color" id="link-color-input" class="modal-input" style="width: 80px;" value="#34495e">
-          </div>
-          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-            <span>Link thickness:</span>
-            <input type="number" id="link-weight-input" class="modal-input" style="width: 80px;" min="1" max="10"
-              value="5">
-          </div>
-          <div class="flex align-center justify-between pl-1 pr-1 mt-1">
-            <span>Show alert areas:</span>
-            <label class="switch">
-              <input type="checkbox" id="show-alert-areas" name="show-alert-areas" checked />
-              <span class="slider round"></span>
-            </label>
-          </div>
-          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-            <span>Area fill opacity (%):</span>
-            <input type="number" id="area-opacity-input" class="modal-input" style="width: 80px;" min="5" max="60"
-              value="25">
-          </div>
-          <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-            <span>Area border thickness:</span>
-            <input type="number" id="area-border-input" class="modal-input" style="width: 80px;" min="1" max="10"
-              value="2">
-          </div>
+      </div>
+      <hr class="modal-hr">
+      <div class="flex flex-col gap-1 wrap">
+        <span class="bold">Links</span>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span>Link color:</span>
+          <input type="color" id="link-color-input" class="modal-input" style="width: 80px;" value="#34495e">
         </div>
-        <hr class="modal-hr">
-        <div class="flex flex-col gap-1 wrap">
-          <span class="bold">Data Management</span>
-          <div class="flex align-center justify-between pl-1 pr-1">
-            <span>Restore initial map position:</span>
-            <button id="restore-position-button" class="btn btn-primary btn-settings" type="button"
-              onclick="restoreDefaultMapPosition()">Restore Position</button>
-          </div>
-          <div class="flex align-center justify-between pl-1 pr-1">
-            <span>Permanently delete all markers and rules:</span>
-            <button id="reset-map-button" class="btn btn-danger btn-settings" type="button" onclick="resetMap()">Reset
-              Map</button>
-          </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span>Link thickness (1&ndash;10):</span>
+          <input type="number" id="link-weight-input" class="modal-input" style="width: 80px;" min="1" max="10"
+            value="5">
         </div>
-        <div class="flex w-100 justify-end mt-1 pl-1 pr-1">
-          <button id="save-settings-button" class="btn btn-primary btn-settings" type="button"
-            onclick="applyGlobalSettings()">Apply Settings</button>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span>Link style:</span>
+          <select id="link-style-select" class="modal-input" style="width: 100px;">
+            <option value="solid">Solid</option>
+            <option value="dashed">Dashed</option>
+            <option value="dotted">Dotted</option>
+          </select>
         </div>
+      </div>
+      <hr class="modal-hr">
+      <div class="flex flex-col gap-1 wrap">
+        <span class="bold">Alert Areas</span>
+        <span class="usecase-hint pl-1 pr-1">General values, used by the categories without a value of their own (see the Alert Areas window).</span>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span>Area fill opacity (0&ndash;100 %):</span>
+          <input type="number" id="area-opacity-input" class="modal-input" style="width: 80px;" min="0" max="100"
+            value="25">
+        </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span>Area border thickness (0&ndash;50):</span>
+          <input type="number" id="area-border-input" class="modal-input" style="width: 80px;" min="0" max="50"
+            value="2">
+        </div>
+      </div>
+      <hr class="modal-hr">
+      <div class="flex flex-col gap-1 wrap">
+        <span class="bold">Data Management</span>
+        <div class="flex align-center justify-between pl-1 pr-1">
+          <span>Restore initial map position:</span>
+          <button id="restore-position-button" class="btn btn-primary btn-settings" type="button"
+            onclick="restoreDefaultMapPosition()">Restore Position</button>
+        </div>
+        <div class="flex align-center justify-between pl-1 pr-1">
+          <span>Permanently delete all markers and rules:</span>
+          <button id="reset-map-button" class="btn btn-danger btn-settings" type="button" onclick="resetMap()">Reset
+            Map</button>
+        </div>
+      </div>
+      <div class="flex justify-end modal-actions-sticky">
+        <button id="save-settings-button" class="btn btn-primary btn-settings" type="button"
+          onclick="applyGlobalSettings()">Apply Settings</button>
       </div>
     </div>
   </div>
@@ -339,7 +377,7 @@
   <div id="resources-modal" class="crud-modal-border crud-modal" data-resizable="true">
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
-        <h3>Testing Resources</h3>
+        <h3>Resources</h3>
         <div class="cursor-pointer flex align-center" onclick="closeResourcesModal()">
           <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
             width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -420,7 +458,7 @@
   <div id="area-colors-modal" class="crud-modal-border crud-modal" data-resizable="true">
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
-        <h3>Alert areas</h3>
+        <h3>Alert Areas</h3>
         <div class="cursor-pointer flex align-center" onclick="closeAreaColorsModal()">
           <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
             width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -441,11 +479,11 @@
           <span>Every area is drawn in grey. Press "+ Add category" to give a category a colour.</span>
         </div>
         <div class="icon-bulk-head area-grid">
-          <span>#</span><span>Source category</span><span>Colour</span><span>Origin</span><span></span>
+          <span>#</span><span>Alert category</span><span>Colour</span><span title="Fill opacity (%), from 0 to 100">Fill %</span><span title="Border thickness, from 0 to 50">Border</span><span title="Fill pattern">Fill</span><span title="Border style">Line</span><span>Origin</span><span></span>
         </div>
         <div id="area-colors-list" class="icon-bulk-list"></div>
       </div>
-      <div class="icon-upload-footer">
+      <div class="icon-upload-footer modal-actions-sticky">
         <span id="area-colors-note" class="icon-footer-note"></span>
         <button id="cancel-area-colors-button" class="btn btn-secondary" type="button">Cancel</button>
         <button id="save-area-colors-button" class="btn btn-primary" type="button">Save changes</button>

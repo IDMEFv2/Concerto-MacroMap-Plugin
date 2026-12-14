@@ -30,28 +30,28 @@ This structure is identical across all supported file formats.
 The complete CSV header is:
 
 ```
-Number;EntityName;Nationality;Location;Latitude;Longitude;Icon;IconSize;NamePos;NameZoom;AlertPos;AlertZoom;LinksTo
+Number;Name;EntityName;Nationality;Location;GeoLocation;Icon;IconSize;NamePos;NameZoom;AlertPos;AlertZoom;LinksTo
 ```
 
 Only the following columns are strictly required and must always be present:
 
 ```
-Number;EntityName;Nationality;Location;Latitude;Longitude
+Number;EntityName;Nationality;Location;GeoLocation
 ```
 
 The following columns are optional and can be omitted from the file header:
 
 ```
-Icon;IconSize;NamePos;NameZoom;AlertPos;AlertZoom;LinksTo
+Name;Icon;IconSize;NamePos;NameZoom;AlertPos;AlertZoom;LinksTo
 ```
 
 If one optional column is missing (or empty in a row), the system automatically applies these defaults:
 
 ```
-Airport;32;Up;7;Right;7;
+Icon=Airport; IconSize=32; NamePos=Up; NameZoom=7; AlertPos=Right; AlertZoom=7
 ```
 
-For `LinksTo`, the default is an empty string.
+For `LinksTo`, the default is an empty string. For `Name`, the default is the value of `EntityName`.
 
 Columns whose name is not in the lists above are ignored: the upload still succeeds, and a message lists the ignored columns (useful to spot a misspelled column name, whose values would otherwise be replaced by the defaults).
 
@@ -68,13 +68,23 @@ Columns whose name is not in the lists above are ignored: the upload still succe
 
 ---
 
+### Name
+- **Description:** Name of the asset shown on the map (label and tooltip). It lets several assets use the same `EntityName` (and therefore receive the same alerts) while being shown with different names
+- **Type:** Text
+- **Rules:**
+  - Optional: when the column is missing or the value is empty, the `EntityName` is shown instead
+  - It is only a label: it is not used to retrieve alerts and it does not need to be unique
+
+---
+
 ### EntityName
-- **Description:** Display name of the asset shown on the map, and logical identifier used to associate alerts and rules
+- **Description:** Logical identifier used to associate alerts and rules with the asset
 - **Type:** Text
 - **Rules:**
   - Must not be empty
   - Must match the entity name used by the alerting system
-  - Used as the visible label on the map and internally to retrieve alerts and apply color rules
+  - Used internally to retrieve alerts and apply color rules; it is also shown on the map when `Name` is empty
+  - Several assets can have the same `EntityName`: each one is drawn on its own and receives the same alerts
 
 ---
 
@@ -106,21 +116,15 @@ Columns whose name is not in the lists above are ignored: the upload still succe
 
 ---
 
-### Latitude
-- **Description:** Geographic latitude of the asset
-- **Type:** Number
+### GeoLocation
+- **Description:** Geographic position of the asset, in the IDMEFv2 `GeoLocation` format: `latitude, longitude` with an optional third value, the altitude
+- **Type:** Text
 - **Rules:**
-  - Must be a valid number
-  - Range: **-90 to 90**
-
----
-
-### Longitude
-- **Description:** Geographic longitude of the asset
-- **Type:** Number
-- **Rules:**
-  - Must be a valid number
-  - Range: **-180 to 180**
+  - Decimal degrees with a **dot** as decimal separator; the values are separated by a comma, and the space after the comma is optional
+  - Latitude range: **-90 to 90**; longitude range: **-180 to 180**
+  - The altitude (metres) is optional: it is shown in the tooltip but does not change the position on the map
+  - Other forms are rejected (for example a semicolon or a decimal comma as separator, or the letters N/S/E/W)
+- **Example:** `44.820797, -0.709970`, `48.75726, 2.299528, 65.1`
 
 ---
 
@@ -242,11 +246,11 @@ Zoom levels define **when** labels and badges appear on the map.
 | Field             | Type     | Valid Values / Rules                             |
 |-------------------|----------|--------------------------------------------------|
 | Number            | Integer  | ≥ 1, unique in the file                          |
-| EntityName        | Text     | Non-empty; serves as both display name and alert identifier |
+| Name              | Text     | Optional; shown on the map, `EntityName` when empty |
+| EntityName        | Text     | Non-empty; alert identifier (also shown when `Name` is empty) |
 | Location          | Text     | Non-empty                                        |
 | Nationality       | Text     | ISO 3166-1 alpha-2 country code (e.g. `fr`)      |
-| Latitude          | Number   | -90 to 90                                        |
-| Longitude         | Number   | -180 to 180                                      |
+| GeoLocation       | Text     | `latitude, longitude[, altitude]`; latitude -90 to 90, longitude -180 to 180 |
 | Icon              | Text     | Administration, Airport, Bank, Hospital, Industry, Nuclear, Port, Radar, Telecom, Water, Drone |
 | IconSize          | Integer  | ≥ 0                                              |
 | NamePos           | Enum     | Up, Down, Left, Right                            |
@@ -262,7 +266,8 @@ Zoom levels define **when** labels and badges appear on the map.
 - Missing or misspelled field names (a misspelled optional column is ignored and its values are replaced by the defaults)
 - Missing or repeated `Number`
 - Empty `EntityName` or `Location` field
-- Latitude or Longitude outside the valid range
+- `GeoLocation` not written as `latitude, longitude` (for example a decimal comma or a semicolon as separator) or outside the valid range
+- A file written for an earlier version (columns `Latitude` and `Longitude` instead of `GeoLocation`)
 - Invalid enum values (e.g. `UP` instead of `Up`)
 - Non-integer zoom values
 - `LinksTo` referencing a `Number` not present in the file (silently ignored at runtime, but the link will not be drawn)

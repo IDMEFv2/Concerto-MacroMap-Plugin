@@ -1,5 +1,7 @@
 import csv
 import io
+import math
+import re
 
 from typing import Dict, List, Any, Optional
 from enum import Enum
@@ -20,8 +22,7 @@ FIELD_GROUP_MAP = {
 
     "Location": FieldGroup.FreeText,
 
-    "Latitude": FieldGroup.Coordinates,
-    "Longitude": FieldGroup.Coordinates,
+    "GeoLocation": FieldGroup.Coordinates,
 
     "NamePos": FieldGroup.Directions,
     "AlertPos": FieldGroup.Directions,
@@ -36,9 +37,11 @@ FIELD_GROUP_MAP = {
 
 
 class MacroMapDatabase(database.DatabaseHelper):
-    REQUIRED_COLUMNS = ["Number", "EntityName", "Location", "Nationality", "Latitude", "Longitude"]
+    REQUIRED_COLUMNS = ["Number", "EntityName", "Location", "Nationality", "GeoLocation"]
 
+    # Name is the displayed name; when empty the EntityName is shown.
     OPTIONAL_DEFAULTS = {
+        "Name": "",
         "Icon": "Airport",
         "IconSize": "32",
         "NamePos": "Up",
@@ -49,6 +52,11 @@ class MacroMapDatabase(database.DatabaseHelper):
     }
 
     KNOWN_COLUMNS = frozenset(REQUIRED_COLUMNS) | frozenset(OPTIONAL_DEFAULTS)
+
+    # IDMEFv2 geolocType: "latitude, longitude[, altitude]", the space after the comma is optional.
+    GEOLOCATION_PATTERN = re.compile(
+        r"^[-+]?\d+(?:\.\d*)?\s*,\s*[-+]?\d+(?:\.\d*)?(?:\s*,\s*[-+]?\d+(?:\.\d*)?)?$"
+    )
 
     def save_assets_on_db(self, user_id: str, csv_content: str):
         validation = self.validate_assets(csv_content)
@@ -144,6 +152,8 @@ class MacroMapDatabase(database.DatabaseHelper):
 
     def _normalize_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
         entity_name = (row.get("EntityName") or "").strip()
+        display_name = str(self._get_optional_value(row, "Name")).strip() or entity_name
+        latitude, longitude, altitude = self._parse_geolocation(row.get("GeoLocation"))
         icon_value = self._get_optional_value(row, "Icon")
         icon_size_value = self._get_optional_value(row, "IconSize")
         name_position_value = self._get_optional_value(row, "NamePos")
@@ -154,10 +164,11 @@ class MacroMapDatabase(database.DatabaseHelper):
 
         return {
             "number": self._as_int(row.get("Number")),
-            "name": entity_name,
+            "name": display_name,
             "location": (row.get("Location") or "").strip(),
-            "lat": self._as_float(row.get("Latitude")),
-            "lng": self._as_float(row.get("Longitude")),
+            "lat": latitude,
+            "lng": longitude,
+            "altitude": altitude,
             "iconType": str(icon_value).strip(),  # no validation yet
             "marker_size": self._as_int(icon_size_value) or 0,
             "name_position": str(name_position_value).strip(),
@@ -204,22 +215,31 @@ class MacroMapDatabase(database.DatabaseHelper):
             return [f"- {field}: must be a non-empty string"]
         return []
 
+    def _parse_geolocation(self, value: Any):
+        """Return (latitude, longitude, altitude) or (None, None, None) when the value is not valid."""
+        text = "" if value is None else str(value).strip()
+        if not self.GEOLOCATION_PATTERN.match(text):
+            return None, None, None
+
+        parts = [float(part) for part in text.split(",")]
+        if not all(math.isfinite(part) for part in parts):
+            return None, None, None
+
+        altitude = parts[2] if len(parts) == 3 else None
+        return parts[0], parts[1], altitude
+
     def _validate_coordinates(self, row: Dict[str, Any]) -> List[str]:
+        latitude, longitude, _altitude = self._parse_geolocation(row.get("GeoLocation"))
+
+        if latitude is None:
+            return ["- GeoLocation: must be \"latitude, longitude\" or \"latitude, longitude, altitude\" "
+                    "(decimal degrees with a dot, altitude optional)"]
+
         errors: List[str] = []
-
-        lat = self._as_float(row.get("Latitude"))
-        lng = self._as_float(row.get("Longitude"))
-
-        if lat is None:
-            errors.append("- Latitude: must be a number")
-        elif not (-90.0 <= lat <= 90.0):
-            errors.append("- Latitude: out of range (-90..90)")
-
-        if lng is None:
-            errors.append("- Longitude: must be a number")
-        elif not (-180.0 <= lng <= 180.0):
-            errors.append("- Longitude: out of range (-180..180)")
-
+        if not (-90.0 <= latitude <= 90.0):
+            errors.append("- GeoLocation: latitude out of range (-90..90)")
+        if not (-180.0 <= longitude <= 180.0):
+            errors.append("- GeoLocation: longitude out of range (-180..180)")
         return errors
 
     def _validate_int_range(self, field: str, value: Any, min_v: int, max_v: int) -> List[str]:

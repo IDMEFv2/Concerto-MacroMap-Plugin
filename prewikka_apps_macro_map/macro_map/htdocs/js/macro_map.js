@@ -9,6 +9,16 @@ const MAX_LINK_WEIGHT = 10;
 const LINK_SIDE_ANGLE_DEGREES = 45;
 let linkColor = DEFAULT_LINK_COLOR;
 let linkWeight = DEFAULT_LINK_WEIGHT;
+let linkStyle = "solid";
+const DEFAULT_ZOOM_SCALE_STEP_PERCENT = 20;
+const MIN_ZOOM_SCALE_STEP_PERCENT = 0;
+const MAX_ZOOM_SCALE_STEP_PERCENT = 40;
+const MIN_ICON_ZOOM_SCALE = 0.2;
+// Icon size by zoom: steps of the zoom step percentage, negative below each breakpoint, positive from the last one up.
+const ZOOM_SCALE_BREAKPOINTS = [{ below: 4, steps: -3 }, { below: 5, steps: -2 }, { below: 6, steps: -1 }, { below: 12, steps: 0 }];
+const ZOOM_SCALE_STEPS_ABOVE = 1;
+let zoomScaleEnabled = true;
+let zoomScaleStepPercent = DEFAULT_ZOOM_SCALE_STEP_PERCENT;
 let defaultView = { ...SYSTEM_DEFAULT };
 let sessionView = null;
 let currentUserId = "";
@@ -131,9 +141,11 @@ async function initializeMap() {
   });
 
   mapLayer = createMapLayer(currentMapLayerKey).addTo(map);
+  applyIconZoomScale();
   createAlertAreasPane();
   await loadAreaColors();
 
+  map.on("zoomend", applyIconZoomScale);
   map.on("zoomend", updateBadgesVisibility);
   map.on("zoomend", drawInfrastructureLinks);
   map.on("zoomend", updateRelatedIconsVisibility);
@@ -281,7 +293,7 @@ async function initializeMap() {
 
   $("#submit-csv-button").prop("disabled", true);
   $("#submit-csv-button").off("click").on("click", async function () {
-    await submitCsvContentToMap(selectedCsvText, selectedCsvFile ? selectedCsvFile.name : "");
+    await uploadCsvToMyUseCases(selectedCsvText, selectedCsvFile ? selectedCsvFile.name : "");
   });
 
   $("#user-usecases-list").off("change dblclick").on("change", updateUsecaseButtons).on("dblclick", loadSelectedUsecase);
@@ -419,6 +431,10 @@ async function initializeMap() {
 
   $(document).on("change", "#enable-global-size", function () {
     $("#global-entity-size-input").prop("disabled", !$(this).is(":checked"));
+  });
+
+  $(document).on("change", "#enable-zoom-scale", function () {
+    $("#zoom-scale-step-input").prop("disabled", !$(this).is(":checked"));
   });
 
   
@@ -603,7 +619,7 @@ function setRefreshButtonState(isLoading) {
   if (!$button.length) return;
 
   $button.prop("disabled", isLoading);
-  $button.attr("title", isLoading ? "Refreshing data..." : "Refresh data");
+  $button.attr("title", isLoading ? "Refreshing Data..." : "Refresh Data");
 }
 
 
@@ -683,6 +699,7 @@ function createEntityTooltipHtml(obj) {
     <div style="text-align: center; min-width: 120px; padding: 2px;">
       ${nameDiv}
       ${obj.location ? `<div style="font-style: italic; color: #666; font-size: 11px;">${obj.location}</div>` : ''}
+      ${formatEntityCoordinates(obj) ? `<div style="color: #666; font-size: 1rem;">${formatEntityCoordinates(obj)}</div>` : ''}
       ${getMacroAlertsHtmlForTooltip(obj)}
     </div>
   `;
@@ -705,7 +722,7 @@ function assignIcon(iconType, id, size, flagCode = null) {
   const sanitizedFlag = flagCode ? flagCode.trim().toLowerCase() : null;
 
   const combinedHtml = `
-    <div style="position: relative; width: ${finalSize}px; height: ${finalSize}px;">
+    <div style="position: relative; width: ${finalSize}px; height: ${finalSize}px; transform: scale(var(--icon-scale, 1)); transform-origin: center;">
       <div style="width: 100%; height: 100%; position: relative; z-index: 1;">
         ${mainIconHtml}
       </div>
@@ -1043,7 +1060,52 @@ async function deleteSelectedUsecase() {
 }
 
 
-async function submitCsvContentToMap(csvText, filenameToSave = "") {
+// Upload of a CSV from Step 2: it is validated and saved in "My use cases" but not shown on the map (Load does that).
+async function uploadCsvToMyUseCases(csvText, filename) {
+  if (!csvText || !filename) {
+    console.error("No CSV loaded");
+    return;
+  }
+
+  try {
+    const res = await $.ajax({
+      url: "/macro_map/upload_csv",
+      method: "POST",
+      dataType: "json",
+      data: { csv_content: csvText, filename: filename }
+    });
+
+    if (!res || res.status !== "success") {
+      console.error("Upload failed");
+      return;
+    }
+
+    if (!res.usecase_saved_as) {
+      alert('The file "' + filename + '" was not uploaded: ' + (res.usecase_not_saved_reason || "it could not be saved in My use cases") + ".");
+      return;
+    }
+
+    selectedCsvFile = null;
+    selectedCsvText = null;
+    $("#csv-filename").val("");
+    $("#submit-csv-button").prop("disabled", true);
+
+    const notices = ['The file "' + res.usecase_saved_as + '" was uploaded to My use cases. Select it in the list and press Load to show it on the map.'];
+    if (res.usecase_replaced) notices.push("It replaced the saved use case with the same name.");
+    if (Array.isArray(res.ignored_columns) && res.ignored_columns.length) {
+      notices.push("These columns are not recognised and were ignored: " + res.ignored_columns.join(", "));
+    }
+    await refreshUsecasesList(res.usecase_saved_as);
+    alert(notices.join("\n"));
+  } catch (xhr) {
+    console.error(xhr?.status, xhr?.responseText);
+    console.error("Upload failed (server error)");
+  }
+}
+
+
+// Loads a CSV (preset or file of My use cases) on the map; it never saves it in the list.
+async function submitCsvContentToMap(csvText) {
   if (!csvText) {
     console.error("No CSV loaded");
     return;
@@ -1054,7 +1116,7 @@ async function submitCsvContentToMap(csvText, filenameToSave = "") {
       url: "/macro_map/upload_csv",
       method: "POST",
       dataType: "json",
-      data: { csv_content: csvText, filename: filenameToSave }
+      data: { csv_content: csvText }
     });
 
     if (!res || res.status !== "success") {
@@ -1071,17 +1133,9 @@ async function submitCsvContentToMap(csvText, filenameToSave = "") {
     if (Array.isArray(res.ignored_columns) && res.ignored_columns.length) {
       notices.push("These columns are not recognised and were ignored: " + res.ignored_columns.join(", "));
     }
-    if (res.usecase_replaced) {
-      notices.push('The saved use case "' + res.usecase_saved_as + '" was replaced by this file.');
-    }
-    if (res.usecase_not_saved_reason) {
-      notices.push('The file was not saved in "My use cases": ' + res.usecase_not_saved_reason + ".");
-    }
     if (notices.length) {
       alert("The CSV was loaded.\n" + notices.join("\n"));
     }
-
-    await refreshUsecasesList(res.usecase_saved_as);
   } catch (xhr) {
     console.error(xhr?.status, xhr?.responseText);
     console.error("Upload failed (server error)");
@@ -1103,6 +1157,7 @@ async function renderUploadedAssetsOnMap(assets) {
       iconType: a.iconType,
       lat: a.lat,
       lng: a.lng,
+      altitude: a.altitude,
       marker_size: globalSizeEnabled ? globalEntitySize : (a.marker_size || 32),
       name: a.name,
       location: a.location,
@@ -1207,7 +1262,7 @@ function openRulesModal(entity, shouldPersistState = true) {
   $("#rules-modal").css("display", "flex");
   $("#modal-mask").css("display", "flex");
   
-  $("#rules-modal-title").text(`Rules for: ${entity.entity_name || entity.name || entity.id}`);
+  $("#rules-modal-title").text(`Color Rules: ${entity.name || entity.entity_name || entity.id}`);
   
   const container = document.querySelector("#rules-grid-container");
   renderRulesGrid(container, entity);
@@ -1549,6 +1604,10 @@ async function loadSavedMapState() {
       nameDisplaySize = Number(res.global_settings.name_display_size ?? nameDisplaySize) || 11;
       linkColor = normalizeLinkColor(res.global_settings.link_color);
       linkWeight = normalizeLinkWeight(res.global_settings.link_weight);
+      linkStyle = normalizeLinkStyle(res.global_settings.link_style);
+      zoomScaleEnabled = res.global_settings.zoom_scale_enabled ?? true;
+      zoomScaleStepPercent = normalizeZoomScaleStep(res.global_settings.zoom_scale_step);
+      applyIconZoomScale();
       loadAreaSettings(res.global_settings);
       const savedMapLayerKey = normalizeMapLayerKey(res.global_settings.map_layer);
       if (savedMapLayerKey !== currentMapLayerKey) {
@@ -1644,6 +1703,7 @@ function saveCurrentMapState() {
     number: e.number,
     iconType: e.iconType,
     lat: e.lat, lng: e.lng,
+    altitude: e.altitude,
     marker_size: e.marker_size,
     name: e.name, location: e.location,
     name_position: e.name_position,
@@ -1674,6 +1734,9 @@ function saveCurrentMapState() {
       name_display_size: nameDisplaySize,
       link_color: linkColor,
       link_weight: linkWeight,
+      link_style: linkStyle,
+      zoom_scale_enabled: zoomScaleEnabled,
+      zoom_scale_step: zoomScaleStepPercent,
       ...getAreaSettingsToSave()
     },
     assets: assetsToSave
@@ -1791,6 +1854,10 @@ function openSettingsModal(shouldPersistState = true) {
   $("#name-display-size-input").val(nameDisplaySize);
   $("#link-color-input").val(linkColor);
   $("#link-weight-input").val(linkWeight);
+  $("#link-style-select").val(linkStyle);
+  $("#enable-zoom-scale").prop("checked", zoomScaleEnabled);
+  $("#zoom-scale-step-input").val(zoomScaleStepPercent);
+  $("#zoom-scale-step-input").prop("disabled", !zoomScaleEnabled);
   fillAreaSettingsForm();
   if (shouldPersistState) {
     saveModalSessionState('settings-modal');
@@ -1909,7 +1976,7 @@ function closeIconsModal() {
 }
 
 function showIconsView(view, mode = 'upload') {
-  const titles = { library: 'Manage Icons', bulk: 'Upload multiple icons', upload: 'Upload new icon', edit: 'Edit icon' };
+  const titles = { library: 'Manage Icons', bulk: 'Upload Multiple Icons', upload: 'Upload Icon', edit: 'Edit Icon' };
   $('#icons-modal').attr({ 'data-view': view, 'data-mode': mode });
   $('#icons-modal-title').text(titles[view === 'form' ? mode : view]);
   $('#icon-name-input').prop('readonly', view === 'form' && mode === 'edit');
@@ -2387,7 +2454,7 @@ function openIconEditForm(icon, rejectionReason = '') {
   updateIconClassField(iconBinding ? iconBinding.value : '');
   showIconsView('form', 'edit');
   $('#icons-modal').attr('data-icon-origin', icon.origin);
-  $('#icons-modal-title').text('Edit icon: ' + icon.class_name);
+  $('#icons-modal-title').text('Edit Icon: ' + icon.class_name);
   if (rejectionReason) renderIconValidation({ level: 'error', messages: ['This file is not loaded: ' + rejectionReason], svg: null });
 }
 
@@ -2563,11 +2630,16 @@ async function applyGlobalSettings() {
   const newNameDisplaySize = parseInt($("#name-display-size-input").val(), 10);
   const newLinkColor = normalizeLinkColor($("#link-color-input").val());
   const newLinkWeight = normalizeLinkWeight($("#link-weight-input").val());
+  const newLinkStyle = normalizeLinkStyle($("#link-style-select").val());
+  const newZoomScaleEnabled = $("#enable-zoom-scale").is(":checked");
+  const newZoomScaleStep = normalizeZoomScaleStep($("#zoom-scale-step-input").val());
   const areaSettingsChanged = applyAreaSettingsFromForm();
 
   // An invalid value is replaced by the default in the form too, so the fields show what is applied.
   $("#link-color-input").val(newLinkColor);
   $("#link-weight-input").val(newLinkWeight);
+  $("#link-style-select").val(newLinkStyle);
+  $("#zoom-scale-step-input").val(newZoomScaleStep);
   saveModalSessionState('settings-modal');
 
   const limitChanged = newLimit !== past_positions_limit;
@@ -2582,14 +2654,19 @@ async function applyGlobalSettings() {
   const mapLayerChanged = selectedMapLayerKey !== currentMapLayerKey;
   const displaySizeChanged = (newAlertDisplaySize !== alertDisplaySize) ||
     (newNameDisplaySize !== nameDisplaySize);
-  const linkStyleChanged = (newLinkColor !== linkColor) || (newLinkWeight !== linkWeight);
+  const linkStyleChanged = (newLinkColor !== linkColor) || (newLinkWeight !== linkWeight) || (newLinkStyle !== linkStyle);
+  const zoomScaleChanged = (newZoomScaleEnabled !== zoomScaleEnabled) || (newZoomScaleStep !== zoomScaleStepPercent);
 
-  if (!limitChanged && !visibilityChanged && !sizeChanged && !mapLayerChanged && !displaySizeChanged && !linkStyleChanged && !areaSettingsChanged) {
+  if (!limitChanged && !visibilityChanged && !sizeChanged && !mapLayerChanged && !displaySizeChanged && !linkStyleChanged && !zoomScaleChanged && !areaSettingsChanged) {
     return;
   }
 
   linkColor = newLinkColor;
   linkWeight = newLinkWeight;
+  linkStyle = newLinkStyle;
+  zoomScaleEnabled = newZoomScaleEnabled;
+  zoomScaleStepPercent = newZoomScaleStep;
+  applyIconZoomScale();
 
   past_positions_limit = newLimit;
   allNamesVisible = newNamesVisible;
@@ -2679,7 +2756,7 @@ function closeResourcesModal() {
 function openEmergencyModal(serviceLabel) {
   initializeDraggableModals();
 
-  $("#emergency-modal-title").text("Call " + serviceLabel);
+  $("#emergency-modal-title").text("Emergency Service Request: " + serviceLabel);
   $("#emergency-date").val(moment().format("MMMM D, YYYY"));
   $("#emergency-cause").val("intrusion");
   $("#emergency-message").val("");
@@ -2749,6 +2826,36 @@ function normalizeLinkColor(value) {
 }
 
 
+function normalizeZoomScaleStep(value) {
+  return clampAreaNumber(value, MIN_ZOOM_SCALE_STEP_PERCENT, MAX_ZOOM_SCALE_STEP_PERCENT, DEFAULT_ZOOM_SCALE_STEP_PERCENT);
+}
+
+
+function getZoomScaleSteps(zoom) {
+  const breakpoint = ZOOM_SCALE_BREAKPOINTS.find(candidate => zoom < candidate.below);
+  return breakpoint ? breakpoint.steps : ZOOM_SCALE_STEPS_ABOVE;
+}
+
+
+// Icon scale for a zoom level (1 = the size of the entity); the size saved in marker_size never changes.
+function getIconZoomScale(zoom = map ? map.getZoom() : 0) {
+  if (!zoomScaleEnabled) return 1;
+  return Math.max(MIN_ICON_ZOOM_SCALE, 1 + getZoomScaleSteps(zoom) * zoomScaleStepPercent / 100);
+}
+
+
+// Purely graphic: one CSS variable on the map container, read by the icons and by the badge offsets.
+function applyIconZoomScale() {
+  if (!map) return;
+  map.getContainer().style.setProperty("--icon-scale", String(getIconZoomScale()));
+}
+
+
+function normalizeLinkStyle(value) {
+  return AREA_BORDER_STYLES.some(([styleValue]) => styleValue === value) ? value : "solid";
+}
+
+
 function normalizeLinkWeight(value) {
   const weight = parseInt(value, 10);
   return Number.isInteger(weight) && weight >= MIN_LINK_WEIGHT && weight <= MAX_LINK_WEIGHT ? weight : DEFAULT_LINK_WEIGHT;
@@ -2762,8 +2869,8 @@ function getLinkEndpoints(sourceEntity, targetEntity) {
   const targetPoint = map.project([targetEntity.lat, targetEntity.lng]);
   const deltaX = targetPoint.x - sourcePoint.x;
   const deltaY = targetPoint.y - sourcePoint.y;
-  const sourceRadius = (Number(sourceEntity.marker_size) || 32) / 2;
-  const targetRadius = (Number(targetEntity.marker_size) || 32) / 2;
+  const sourceRadius = (Number(sourceEntity.marker_size) || 32) * getIconZoomScale() / 2;
+  const targetRadius = (Number(targetEntity.marker_size) || 32) * getIconZoomScale() / 2;
 
   const angleFromHorizontal = Math.atan2(Math.abs(deltaY), Math.abs(deltaX)) * 180 / Math.PI;
   const usesHorizontalSides = angleFromHorizontal < LINK_SIDE_ANGLE_DEGREES;
@@ -2812,6 +2919,7 @@ function drawInfrastructureLinks() {
           color: linkColor,
           weight: linkWeight,
           opacity: 0.7,
+          ...getLineStyleOptions(linkStyle, linkWeight),
           interactive: false,
           pane: 'shadowPane'
         });

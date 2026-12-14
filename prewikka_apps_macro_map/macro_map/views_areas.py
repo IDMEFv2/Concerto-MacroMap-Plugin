@@ -8,10 +8,35 @@ import pkg_resources
 
 from prewikka import view
 
+from .idmef_schema import get_category_vocabulary
 from .views_state import UNRECOGNISED_USER_ERROR
 
 AREA_COLORS_FILE = "area_colors.json"
 AREA_COLOR_PATTERN = re.compile(r"^#[0-9A-Fa-f]{6}$")
+# Only technical bounds: opacity is a percentage; the border maximum just keeps absurd values out.
+MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT = 0, 100
+MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT = 0, 50
+AREA_FILL_PATTERNS = ("solid", "diagonal", "cross", "dots")
+AREA_BORDER_STYLES = ("solid", "dashed", "dotted")
+CATEGORIES_NOT_READABLE_ERROR = {"status": "error", "message": "IDMEFv2 schema not readable."}
+
+
+def _in_range_integer(value, minimum, maximum):
+    """The value when it is a whole number inside the range, None otherwise."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if minimum <= value <= maximum else None
+
+
+def _style_from_entry(entry):
+    """Style of a stored or default entry; missing or invalid values fall back to "use the general setting" / solid."""
+    fill_pattern, border_style = entry.get("fill_pattern"), entry.get("border_style")
+    return {
+        "opacity": _in_range_integer(entry.get("opacity"), MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT),
+        "border": _in_range_integer(entry.get("border"), MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT),
+        "fill_pattern": fill_pattern if fill_pattern in AREA_FILL_PATTERNS else "solid",
+        "border_style": border_style if border_style in AREA_BORDER_STYLES else "solid",
+    }
 
 
 def _parse_coordinate_pair(pair_text):
@@ -76,16 +101,20 @@ class AreasViewMixin(object):
             return []
         return custom_colors if isinstance(custom_colors, list) else []
 
-    def _get_merged_area_colors(self, default_colors):
-        """Default and custom colours in one list; a custom one replaces the default of the same category."""
+    def _get_merged_area_colors(self, default_colors, valid_categories):
+        """Default and custom entries in one list; a custom one replaces the default of the same category.
+        Entries of categories outside the vocabulary (for example saved before the move to alert categories) are ignored."""
         merged_colors = {}
         for origin, area_colors in (("default", default_colors), ("custom", self._read_custom_area_colors())):
             for area_color in area_colors:
                 if not isinstance(area_color, dict) or not all(key in area_color for key in ("category", "color")):
                     continue
-                merged_colors[area_color["category"]] = {
-                    "category": area_color["category"], "color": area_color["color"], "origin": origin,
-                }
+                if area_color["category"] not in valid_categories:
+                    continue
+                merged_colors[area_color["category"]] = dict(
+                    {"category": area_color["category"], "color": area_color["color"], "origin": origin},
+                    **_style_from_entry(area_color)
+                )
         return list(merged_colors.values())
 
     def _write_custom_area_colors(self, custom_colors):
@@ -100,33 +129,54 @@ class AreasViewMixin(object):
         os.replace(temporary_path, os.path.join(user_dir, AREA_COLORS_FILE))
 
     def _validate_area_color_rows(self, rows, valid_categories):
-        """Rows as {category: colour} with uppercase colours, or an error message."""
+        """Rows as {category: style} (style: uppercase colour, opacity, border, fill pattern, border style), or an error message."""
         if not isinstance(rows, list):
             return None, "Invalid rows."
 
-        colour_by_category = {}
+        style_by_category = {}
         for row in rows:
             if not isinstance(row, dict):
                 return None, "Invalid rows."
             category, color = row.get("category"), row.get("color")
             if category not in valid_categories:
                 return None, "Unknown category: %s" % category
-            if category in colour_by_category:
+            if category in style_by_category:
                 return None, "Category repeated: %s" % category
             if not isinstance(color, str) or not AREA_COLOR_PATTERN.match(color):
                 return None, "Invalid colour for %s: it must be like #RRGGBB." % category
-            colour_by_category[category] = color.upper()
-        return colour_by_category, None
 
-    def _build_custom_area_colors(self, colour_by_category, default_colors):
-        """Only the differences from the defaults: changed colours, new categories and hidden defaults."""
-        default_by_category = {entry["category"]: str(entry["color"]).upper() for entry in default_colors}
+            opacity, border = row.get("opacity"), row.get("border")
+            if opacity is not None and _in_range_integer(opacity, MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT) is None:
+                return None, "Invalid fill opacity for %s: it must be a whole number from %d to %d." % (
+                    category, MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT)
+            if border is not None and _in_range_integer(border, MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT) is None:
+                return None, "Invalid border thickness for %s: it must be a whole number from %d to %d." % (
+                    category, MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT)
+
+            fill_pattern, border_style = row.get("fill_pattern", "solid"), row.get("border_style", "solid")
+            if fill_pattern not in AREA_FILL_PATTERNS:
+                return None, "Invalid fill pattern for %s." % category
+            if border_style not in AREA_BORDER_STYLES:
+                return None, "Invalid border style for %s." % category
+
+            style_by_category[category] = {
+                "color": color.upper(), "opacity": opacity, "border": border,
+                "fill_pattern": fill_pattern, "border_style": border_style,
+            }
+        return style_by_category, None
+
+    def _build_custom_area_colors(self, style_by_category, default_colors):
+        """Only the differences from the defaults: changed rows, new categories and hidden defaults."""
+        default_style_by_category = {
+            entry["category"]: dict({"color": str(entry["color"]).upper()}, **_style_from_entry(entry))
+            for entry in default_colors
+        }
         custom_colors = [
-            {"category": category, "color": color}
-            for category, color in colour_by_category.items() if default_by_category.get(category) != color
+            dict({"category": category}, **style)
+            for category, style in style_by_category.items() if default_style_by_category.get(category) != style
         ]
         custom_colors += [
-            {"category": category, "color": ""} for category in default_by_category if category not in colour_by_category
+            {"category": category, "color": ""} for category in default_style_by_category if category not in style_by_category
         ]
         return custom_colors
 
@@ -144,12 +194,15 @@ class AreasViewMixin(object):
         except ValueError:
             return {"status": "error", "message": "Invalid rows."}
 
-        vocabularies, _ = self._load_binding_data()
-        colour_by_category, error_message = self._validate_area_color_rows(rows, set(vocabularies.get("source", [])))
+        categories = get_category_vocabulary("alert")
+        if not categories:
+            return dict(CATEGORIES_NOT_READABLE_ERROR)
+
+        style_by_category, error_message = self._validate_area_color_rows(rows, set(categories))
         if error_message:
             return {"status": "error", "message": error_message}
 
-        custom_colors = self._build_custom_area_colors(colour_by_category, default_data.get("default_colors", []))
+        custom_colors = self._build_custom_area_colors(style_by_category, default_data.get("default_colors", []))
         try:
             self._write_custom_area_colors(custom_colors)
         except OSError as write_error:
@@ -162,11 +215,18 @@ class AreasViewMixin(object):
         if default_data is None:
             return {"status": "error", "message": "Area colours file not readable."}
 
-        vocabularies, _ = self._load_binding_data()
+        categories = get_category_vocabulary("alert")
+        if not categories:
+            return dict(CATEGORIES_NOT_READABLE_ERROR)
+
+        default_colors = [
+            dict({"category": entry["category"], "color": entry["color"]}, **_style_from_entry(entry))
+            for entry in default_data.get("default_colors", []) if entry.get("category") in categories
+        ]
         return {
             "status": "success",
-            "categories": vocabularies.get("source", []),
+            "categories": categories,
             "unassigned_color": default_data.get("unassigned_color"),
-            "colors": self._get_merged_area_colors(default_data.get("default_colors", [])),
-            "defaults": default_data.get("default_colors", []),
+            "colors": self._get_merged_area_colors(default_colors, set(categories)),
+            "defaults": default_colors,
         }

@@ -3,9 +3,9 @@
 // Thin AJAX wrappers for the macro_map/micro_map server endpoints.
 
 async function fetchAllSvgPlansBulk() {
-  const assetRefs = mapEntities
+  const assetRefs = [...new Set(mapEntities
     .map(e => e.entity_name ? String(e.entity_name).trim() : "")
-    .filter(Boolean);
+    .filter(Boolean))];
   if (!assetRefs.length) {
     _svgPlansCache = {};
     return;
@@ -31,9 +31,9 @@ async function fetchAllSvgPlansBulk() {
 
 
 async function fetchAllAlertsBulk(dates) {
-  const entityNames = mapEntities
+  const entityNames = [...new Set(mapEntities
     .map(e => normalizeMacroEntityKey(e.entity_name))
-    .filter(Boolean);
+    .filter(Boolean))];
 
   if (!entityNames.length) {
     return { status: "success", data: {} };
