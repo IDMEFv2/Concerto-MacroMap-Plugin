@@ -872,6 +872,11 @@ div.prewikka-view-config {
   border-top: 1px solid #ddd;
 }
 
+/* For modals whose rows have no extra side padding */
+.modal-actions-sticky.modal-actions-flush {
+  padding-right: 1.5rem;
+}
+
 .icon-footer-note {
   margin-right: auto;
   font-size: 1.2rem;

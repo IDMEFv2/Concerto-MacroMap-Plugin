@@ -53,6 +53,9 @@ class MacroMapDatabase(database.DatabaseHelper):
 
     KNOWN_COLUMNS = frozenset(REQUIRED_COLUMNS) | frozenset(OPTIONAL_DEFAULTS)
 
+    GEOLOCATION_FORMAT_ERROR = ("- GeoLocation: must be \"latitude, longitude\" or "
+                                "\"latitude, longitude, altitude\" (decimal degrees with a dot, altitude optional)")
+    GEOLOCATION_EXAMPLE = 'Example of a valid GeoLocation: "44.820797, -0.709970" or "44.820797, -0.709970, 120"'
     # IDMEFv2 geolocType: "latitude, longitude[, altitude]", the space after the comma is optional.
     GEOLOCATION_PATTERN = re.compile(
         r"^[-+]?\d+(?:\.\d*)?\s*,\s*[-+]?\d+(?:\.\d*)?(?:\s*,\s*[-+]?\d+(?:\.\d*)?)?$"
@@ -108,6 +111,9 @@ class MacroMapDatabase(database.DatabaseHelper):
             normalized_assets.append(self._normalize_row(row))
 
         if message:
+            # The example is shown once at the end, not repeated for every row
+            if self.GEOLOCATION_FORMAT_ERROR in message:
+                message += "\n\n" + self.GEOLOCATION_EXAMPLE
             raise error.PrewikkaUserError(
                 _("Operation refused"),
                 message=_("The CSV was rejected for the following reasons:") + message
@@ -218,6 +224,8 @@ class MacroMapDatabase(database.DatabaseHelper):
     def _parse_geolocation(self, value: Any):
         """Return (latitude, longitude, altitude) or (None, None, None) when the value is not valid."""
         text = "" if value is None else str(value).strip()
+        # A space between the sign and the number is tolerated; float() would reject it
+        text = re.sub(r"([-+])\s+", r"\1", text)
         if not self.GEOLOCATION_PATTERN.match(text):
             return None, None, None
 
@@ -232,8 +240,7 @@ class MacroMapDatabase(database.DatabaseHelper):
         latitude, longitude, _altitude = self._parse_geolocation(row.get("GeoLocation"))
 
         if latitude is None:
-            return ["- GeoLocation: must be \"latitude, longitude\" or \"latitude, longitude, altitude\" "
-                    "(decimal degrees with a dot, altitude optional)"]
+            return [self.GEOLOCATION_FORMAT_ERROR]
 
         errors: List[str] = []
         if not (-90.0 <= latitude <= 90.0):

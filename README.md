@@ -73,7 +73,7 @@ Users can define rules directly from the UI to control entity appearance:
   | `EntityName` | Logical identifier used to associate alerts and rules; several assets can share the same `EntityName` and receive the same alerts |
   | `Nationality` | Country/region code for the flag badge (ISO 3166-1 alpha-2 or exceptions such as `eu`, `un`) |
   | `Location` | Free text, not empty: place where the asset is located (shown in the tooltip) |
-  | `GeoLocation` | IDMEFv2 format `latitude, longitude[, altitude]` in decimal degrees with a dot (latitude -90 to 90, longitude -180 to 180; space after the comma optional). The altitude, in metres, is optional, is shown in the tooltip and does not affect the position |
+  | `GeoLocation` | IDMEFv2 format `latitude, longitude[, altitude]` in decimal degrees with a dot (latitude -90 to 90, longitude -180 to 180; spaces after the comma and after the sign are tolerated). The altitude, in metres, is optional, is shown in the tooltip and does not affect the position |
   | `Icon` | Name of an icon in the library (case-sensitive, see [Icon Library and Management](#13-icon-library-and-management)); it is not validated at import time and a missing icon is shown as a circle with a question mark |
   | `IconSize` | Marker size in pixels (≥ 0) |
   | `NamePos` | Name label position: `Up`, `Down`, `Left`, `Right` |
@@ -82,7 +82,8 @@ Users can define rules directly from the UI to control entity appearance:
   | `AlertZoom` | Minimum zoom level to show the badge (3–12) |
   | `LinksTo` | Comma-separated `Number` values of the entities to draw infrastructure links to; a number with no matching asset is ignored |
 
-- **Unknown columns**: the upload succeeds and a notice lists the ignored column names.
+- **Unknown columns**: the upload succeeds and a notice lists the ignored column names when the file is loaded on the map.
+- **Rejected CSV**: the message lists the rows with errors; when the error is the `GeoLocation` format, one example of a valid value is shown once at the end.
 - **Previous formats**: a CSV written for versions before 3.3.0 (with `Latitude` and `Longitude`, or older) is rejected because the mandatory column `GeoLocation` (or `Number` and `Location`) is missing; there are no aliases for the old column names. Saved "My use cases" in the old format are rejected when loaded.
 
 ### 6. Persistent State Management
@@ -143,7 +144,9 @@ Access advanced configuration through the settings modal, divided in sections:
 - **Show entity names**: Globally toggle visibility of all entity name labels.
 - **Show alert badges**: Globally toggle visibility of all alert count badges.
 - **Show sources**: Globally toggle visibility of all source icons.
+- **Source minimum zoom (3 far – 18 close)** (default 9): the map zoom level from which the source icons (and their history line) appear; below it they are hidden. With 3 they are visible also when the map is zoomed out, with 18 only when it is zoomed in close.
 - **Show targets**: Globally toggle visibility of all target icons.
+- **Target minimum zoom (3 far – 18 close)** (default 9): the map zoom level from which the target icons (and their history line) appear; below it they are hidden. With 3 they are visible also when the map is zoomed out, with 18 only when it is zoomed in close.
 - **Show alert areas**: Show or hide all the alert areas (on by default).
 
 **Icons and Labels**
@@ -174,7 +177,8 @@ An invalid value (for example a thickness of 15) is replaced by the default, and
 **Window Behaviour**
 - **Draggable modals**: Main modals can be moved by dragging their header.
 - **Resizable modals**: Main modals support resizing to improve usability on smaller screens.
-- **Action bar always visible**: in Global Settings and Alert Areas the action buttons (Apply Settings; Cancel and Save changes) stay at the bottom edge of the window while the content scrolls.
+- **Close button**: every window has a Close button at the bottom right; there is no cross in the title bar. In Areas Configuration the button that used to be Cancel is now Close; in Upload Entities the Close button is next to Upload; the secondary views of Icons Management (upload multiple, new and edit icon) keep their Cancel and go back to the icon library, where the Close button is.
+- **Action bar always visible**: in Global Settings and Areas Configuration the action buttons (Apply Settings; Cancel and Save changes) stay at the bottom edge of the window while the content scrolls.
 
 ### 12. Time-based Filtering
 - **Automatic Synchronization**: Alert queries respect the Prewikka global time range selector.
@@ -182,7 +186,7 @@ An invalid value (for example a thickness of 15) is replaced by the default, and
 - **Manual Refresh**: The "Refresh data" button of the map controls re-fetches the alert data on demand. Manual and automatic refreshes only redraw the entities whose alerts changed.
 
 ### 13. Icon Library and Management
-Icons are SVG files, so the set can be extended from the UI without changing the source code. The **Manage Icons** button of the map controls opens the icon library.
+Icons are SVG files, so the set can be extended from the UI without changing the source code. The **Icons Management** button of the map controls opens the icon library.
 
 **Default icons** (read-only, shipped with the plugin in `htdocs/assets/default_icons/`):
 `Administration`, `Airport`, `Bank`, `Chemical`, `Church`, `Cultural`, `Defense`, `Digital`, `Drone`, `Education`, `Emergency`, `Energy`, `Finance`, `Grave`, `Health`, `Hospital`, `Industry`, `Mining`, `Nuclear`, `Port`, `Radar`, `Road`, `Taxi`, `Telecom`, `Television`, `Waste`, `Water`.
@@ -261,7 +265,7 @@ Alerts that describe an affected area (mainly natural disasters) are drawn on th
 **Colour**
 - The colour depends on the `Category` of the alert (the incident category of the alert, the same one shown in the alert table, not the `Source.Category`); when an alert has several categories, the first one that has a colour wins. An area whose categories have no colour is grey (`#95A5A6`).
 - Default colours: earthquake (`Geophysical.Earthquake`) `#8B5A2B`; flood (`Hydro.Flood`) `#1F618D`; fire (`Safety.Fire`, `Climate.Wildfire`) `#E74C3C`; explosion (`Safety.Explosion`) `#F39C12`; snow (`Meteo.Snow`) `#A9D6D6` (light blue) with a default fill opacity of 50 %, because a light fill is hardly visible at the general 25 %; pollution, smoke and dust (`Safety.Pollution`) `#6C5B7B`. They are listed in `htdocs/assets/area_color_defaults.json`; every other category is grey until the user gives it a colour.
-- **Alert areas modal** (button of the map controls): one row per alert category (the menu lists the `Category` values of the IDMEFv2 schema; a category already in the list cannot be chosen again), with:
+- **Areas Configuration modal** (button of the map controls): one row per alert category (the menu lists the `Category` values of the IDMEFv2 schema; a category already in the list cannot be chosen again), with:
   - the colour (colour picker);
   - **Fill %** and **Border**: opacity (0–100) and thickness (0–50) of that category, brought to the nearest limit when outside the range; when empty, the general value of Global Settings is used (shown as the placeholder);
   - **Fill**: pattern of the fill, `Solid` (default), `Diagonal lines`, `Cross-hatch` or `Dots`, drawn in the colour of the category;
@@ -272,7 +276,7 @@ Alerts that describe an affected area (mainly natural disasters) are drawn on th
 - The settings are saved per user (`area_colors.json`), only as differences from the defaults. Entries saved by earlier test versions on `Source.Category` values are ignored and disappear at the next save.
 
 **Appearance and interaction**
-- Semi-transparent fill with a border of the same colour; opacity and border thickness can be set for each category in the Alert areas window (general values and visibility in Global Settings).
+- Semi-transparent fill with a border of the same colour; opacity and border thickness can be set for each category in the Areas Configuration window (general values and visibility in Global Settings).
 - The areas are drawn below the links and the entity icons, so hovering an icon shows the tooltip of the entity and not that of the area.
 - Hovering an area shows a tooltip with the categories and the description of the alert (the text is never interpreted as HTML).
 - When areas overlap, the last one arrived is above. Identical areas of different alerts are not merged. There is no action on click.
@@ -283,7 +287,7 @@ Alerts that describe an affected area (mainly natural disasters) are drawn on th
 
 ### 19. My Use Cases
 - In the upload modal, below the built-in presets, the **My use cases** section lists the CSV files uploaded by the user (most recent first), with the actions **Load** (also by double click) and **Delete** (browser confirmation).
-- The **Upload** button of Step 2 validates the CSV and saves it with the name of the file; it does not show it on the map. The new file appears in the list, selected, with a notice; to see it on the map, press **Load** (or double click). A file with the same name replaces the previous one, with a notice. A CSV that is not valid is not saved. Only the presets and the use cases of the list are loaded on the map.
+- The **Upload** button of Step 2 validates the CSV and saves it with the name of the file; it does not show it on the map. The new file appears in the list, selected, without any alert; to see it on the map, press **Load** (or double click). A file with the same name replaces the previous one. A CSV that is not valid is not saved. Only the presets and the use cases of the list are loaded on the map.
 - Loading a use case replaces the map, colour rules included, in the same way as a preset.
 - The files are stored in `users/<id>/csv/` (only `.csv` names, without paths); each user sees only their own. There is no limit on the number or the size of the files.
 - User not recognised: the list is empty and saving, uploading and deleting are refused; the **Upload** shows a message and the file is neither saved nor loaded.

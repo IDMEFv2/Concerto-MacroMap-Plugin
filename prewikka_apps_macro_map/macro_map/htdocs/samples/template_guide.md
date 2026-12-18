@@ -120,7 +120,7 @@ Columns whose name is not in the lists above are ignored: the upload still succe
 - **Description:** Geographic position of the asset, in the IDMEFv2 `GeoLocation` format: `latitude, longitude` with an optional third value, the altitude
 - **Type:** Text
 - **Rules:**
-  - Decimal degrees with a **dot** as decimal separator; the values are separated by a comma, and the space after the comma is optional
+  - Decimal degrees with a **dot** as decimal separator; the values are separated by a comma; the space after the comma and a space after the sign (`- 0.71`) are tolerated
   - Latitude range: **-90 to 90**; longitude range: **-180 to 180**
   - The altitude (metres) is optional: it is shown in the tooltip but does not change the position on the map
   - Other forms are rejected (for example a semicolon or a decimal comma as separator, or the letters N/S/E/W)

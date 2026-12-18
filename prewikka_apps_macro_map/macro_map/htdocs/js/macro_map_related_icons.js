@@ -8,7 +8,6 @@ const RELATED_ICON_DEFAULTS = {
     color: "#000000",
     historyColor: "#888888",
     size: 24,
-    minZoomVisible: 9,
     historyOpacity: 0.6,
     lineOptions: {
       color: "#444444",
@@ -22,7 +21,6 @@ const RELATED_ICON_DEFAULTS = {
     color: "#000000",
     historyColor: "#888888",
     size: 24,
-    minZoomVisible: 9,
     historyOpacity: 0.6,
     lineOptions: {
       color: "#444444",
@@ -76,7 +74,7 @@ function getRelatedIconConfig(relType, overrides = {}) {
         color: base.color,
         historyColor: base.historyColor,
         size: base.size,
-        minZoomVisible: base.minZoomVisible,
+        minZoomVisible: sourceMinZoom,
         historyOpacity: base.historyOpacity,
         ...overrides
       };
@@ -88,7 +86,7 @@ function getRelatedIconConfig(relType, overrides = {}) {
         color: base.color,
         historyColor: base.historyColor,
         size: base.size,
-        minZoomVisible: base.minZoomVisible,
+        minZoomVisible: targetMinZoom,
         historyOpacity: base.historyOpacity,
         ...overrides
       };
@@ -149,7 +147,7 @@ function applyRelatedVisibilityForEntity(entity, z = null) {
 
   if (entity._droneLines) {
     Object.values(entity._droneLines).forEach(line => {
-      const lineVisible = allDronesVisible && showHistory && zoom >= RELATED_ICON_DEFAULTS.drone.minZoomVisible;
+      const lineVisible = allDronesVisible && showHistory && zoom >= sourceMinZoom;
       setLayerVisibility(line, lineVisible);
 
       if (lineVisible) {
@@ -652,7 +650,7 @@ function applyIndependentTargetsVisibility(z = null) {
   independentTargets.forEach(rel => {
     if (!rel?.marker) return;
 
-    let isVisible = zoom >= cfg.minZoomVisible;
+    let isVisible = zoom >= targetMinZoom;
 
     if (!allTargetsVisible) {
       isVisible = false;
@@ -679,7 +677,7 @@ function applyIndependentTargetsVisibility(z = null) {
   });
 
   Object.values(independentTargetLines).forEach(line => {
-    const lineVisible = allTargetsVisible && showTargetHistory && zoom >= cfg.minZoomVisible;
+    const lineVisible = allTargetsVisible && showTargetHistory && zoom >= targetMinZoom;
     setLayerVisibility(line, lineVisible);
 
     if (lineVisible) {

@@ -17,6 +17,11 @@ const MIN_ICON_ZOOM_SCALE = 0.2;
 // Icon size by zoom: steps of the zoom step percentage, negative below each breakpoint, positive from the last one up.
 const ZOOM_SCALE_BREAKPOINTS = [{ below: 4, steps: -3 }, { below: 5, steps: -2 }, { below: 6, steps: -1 }, { below: 12, steps: 0 }];
 const ZOOM_SCALE_STEPS_ABOVE = 1;
+const DEFAULT_RELATED_ICON_MIN_ZOOM = 9;
+const MIN_RELATED_ICON_MIN_ZOOM = 3;
+const MAX_RELATED_ICON_MIN_ZOOM = 18;
+let targetMinZoom = DEFAULT_RELATED_ICON_MIN_ZOOM;
+let sourceMinZoom = DEFAULT_RELATED_ICON_MIN_ZOOM;
 let zoomScaleEnabled = true;
 let zoomScaleStepPercent = DEFAULT_ZOOM_SCALE_STEP_PERCENT;
 let defaultView = { ...SYSTEM_DEFAULT };
@@ -140,6 +145,9 @@ async function initializeMap() {
     worldCopyJump: false
   });
 
+  // The independent targets of a previous map keep their icon in its pane: they are rebuilt on the new map
+  removeAllIndependentTargets();
+
   mapLayer = createMapLayer(currentMapLayerKey).addTo(map);
   applyIconZoomScale();
   createAlertAreasPane();
@@ -170,13 +178,13 @@ async function initializeMap() {
     $(".map-controls .controls-button").toggle($(this).prop("checked"));
   }).change();
 
-  $("#close-upload-modal").on("click", function () {
+  $("#close-upload-button").on("click", function () {
     $('#upload-modal').css('display', 'none');
     $('#modal-mask').css('display', 'none');
     clearModalSessionState();
   })
 
-  $("#close-rules-modal").on("click", function () {
+  $("#close-rules-button").on("click", function () {
     $('#rules-modal').css('display', 'none');
     $('#modal-mask').css('display', 'none');
     clearModalSessionState();
@@ -1090,13 +1098,7 @@ async function uploadCsvToMyUseCases(csvText, filename) {
     $("#csv-filename").val("");
     $("#submit-csv-button").prop("disabled", true);
 
-    const notices = ['The file "' + res.usecase_saved_as + '" was uploaded to My use cases. Select it in the list and press Load to show it on the map.'];
-    if (res.usecase_replaced) notices.push("It replaced the saved use case with the same name.");
-    if (Array.isArray(res.ignored_columns) && res.ignored_columns.length) {
-      notices.push("These columns are not recognised and were ignored: " + res.ignored_columns.join(", "));
-    }
     await refreshUsecasesList(res.usecase_saved_as);
-    alert(notices.join("\n"));
   } catch (xhr) {
     console.error(xhr?.status, xhr?.responseText);
     console.error("Upload failed (server error)");
@@ -1607,6 +1609,8 @@ async function loadSavedMapState() {
       linkStyle = normalizeLinkStyle(res.global_settings.link_style);
       zoomScaleEnabled = res.global_settings.zoom_scale_enabled ?? true;
       zoomScaleStepPercent = normalizeZoomScaleStep(res.global_settings.zoom_scale_step);
+      targetMinZoom = normalizeRelatedIconMinZoom(res.global_settings.target_min_zoom);
+      sourceMinZoom = normalizeRelatedIconMinZoom(res.global_settings.source_min_zoom);
       applyIconZoomScale();
       loadAreaSettings(res.global_settings);
       const savedMapLayerKey = normalizeMapLayerKey(res.global_settings.map_layer);
@@ -1737,6 +1741,8 @@ function saveCurrentMapState() {
       link_style: linkStyle,
       zoom_scale_enabled: zoomScaleEnabled,
       zoom_scale_step: zoomScaleStepPercent,
+      target_min_zoom: targetMinZoom,
+      source_min_zoom: sourceMinZoom,
       ...getAreaSettingsToSave()
     },
     assets: assetsToSave
@@ -1858,6 +1864,8 @@ function openSettingsModal(shouldPersistState = true) {
   $("#enable-zoom-scale").prop("checked", zoomScaleEnabled);
   $("#zoom-scale-step-input").val(zoomScaleStepPercent);
   $("#zoom-scale-step-input").prop("disabled", !zoomScaleEnabled);
+  $("#target-min-zoom-input").val(targetMinZoom);
+  $("#source-min-zoom-input").val(sourceMinZoom);
   fillAreaSettingsForm();
   if (shouldPersistState) {
     saveModalSessionState('settings-modal');
@@ -1976,7 +1984,7 @@ function closeIconsModal() {
 }
 
 function showIconsView(view, mode = 'upload') {
-  const titles = { library: 'Manage Icons', bulk: 'Upload Multiple Icons', upload: 'Upload Icon', edit: 'Edit Icon' };
+  const titles = { library: 'Icons Management', bulk: 'Upload Multiple Icons', upload: 'Upload Icon', edit: 'Edit Icon' };
   $('#icons-modal').attr({ 'data-view': view, 'data-mode': mode });
   $('#icons-modal-title').text(titles[view === 'form' ? mode : view]);
   $('#icon-name-input').prop('readonly', view === 'form' && mode === 'edit');
@@ -2633,6 +2641,8 @@ async function applyGlobalSettings() {
   const newLinkStyle = normalizeLinkStyle($("#link-style-select").val());
   const newZoomScaleEnabled = $("#enable-zoom-scale").is(":checked");
   const newZoomScaleStep = normalizeZoomScaleStep($("#zoom-scale-step-input").val());
+  const newTargetMinZoom = normalizeRelatedIconMinZoom($("#target-min-zoom-input").val());
+  const newSourceMinZoom = normalizeRelatedIconMinZoom($("#source-min-zoom-input").val());
   const areaSettingsChanged = applyAreaSettingsFromForm();
 
   // An invalid value is replaced by the default in the form too, so the fields show what is applied.
@@ -2640,6 +2650,8 @@ async function applyGlobalSettings() {
   $("#link-weight-input").val(newLinkWeight);
   $("#link-style-select").val(newLinkStyle);
   $("#zoom-scale-step-input").val(newZoomScaleStep);
+  $("#target-min-zoom-input").val(newTargetMinZoom);
+  $("#source-min-zoom-input").val(newSourceMinZoom);
   saveModalSessionState('settings-modal');
 
   const limitChanged = newLimit !== past_positions_limit;
@@ -2656,8 +2668,9 @@ async function applyGlobalSettings() {
     (newNameDisplaySize !== nameDisplaySize);
   const linkStyleChanged = (newLinkColor !== linkColor) || (newLinkWeight !== linkWeight) || (newLinkStyle !== linkStyle);
   const zoomScaleChanged = (newZoomScaleEnabled !== zoomScaleEnabled) || (newZoomScaleStep !== zoomScaleStepPercent);
+  const relatedMinZoomChanged = (newTargetMinZoom !== targetMinZoom) || (newSourceMinZoom !== sourceMinZoom);
 
-  if (!limitChanged && !visibilityChanged && !sizeChanged && !mapLayerChanged && !displaySizeChanged && !linkStyleChanged && !zoomScaleChanged && !areaSettingsChanged) {
+  if (!limitChanged && !visibilityChanged && !sizeChanged && !mapLayerChanged && !displaySizeChanged && !linkStyleChanged && !zoomScaleChanged && !relatedMinZoomChanged && !areaSettingsChanged) {
     return;
   }
 
@@ -2666,6 +2679,8 @@ async function applyGlobalSettings() {
   linkStyle = newLinkStyle;
   zoomScaleEnabled = newZoomScaleEnabled;
   zoomScaleStepPercent = newZoomScaleStep;
+  targetMinZoom = newTargetMinZoom;
+  sourceMinZoom = newSourceMinZoom;
   applyIconZoomScale();
 
   past_positions_limit = newLimit;
@@ -2823,6 +2838,11 @@ function resetMap() {
 
 function normalizeLinkColor(value) {
   return /^#[0-9a-fA-F]{6}$/.test(String(value || "")) ? String(value) : DEFAULT_LINK_COLOR;
+}
+
+
+function normalizeRelatedIconMinZoom(value) {
+  return clampAreaNumber(value, MIN_RELATED_ICON_MIN_ZOOM, MAX_RELATED_ICON_MIN_ZOOM, DEFAULT_RELATED_ICON_MIN_ZOOM);
 }
 
 

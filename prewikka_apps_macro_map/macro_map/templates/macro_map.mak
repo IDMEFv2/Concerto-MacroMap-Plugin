@@ -41,13 +41,13 @@
             d="M11 20h-2v-20h2v20zm10.221-16.467c-2.488 0-2.544-2.533-5.432-2.533-1.056 0-2.057.393-2.789.84v10.16c.723-.688 1.887-1.289 2.799-1.289 2.727 0 3.11 2.41 5.541 2.41 1.571 0 2.66-1.189 2.66-1.189v-9.65s-1.2 1.251-2.779 1.251zm-1.221 13.467h-7v2h5.84l1.714 3h-17.108l1.714-3h1.84v-2h-3l-4 7h24l-4-7z" />
         </svg>
       </button>
-      <button type="button" id="manage-icons" class="controls-button" title="Manage Icons" onclick="openIconsModal()">
+      <button type="button" id="manage-icons" class="controls-button" title="Icons Management" onclick="openIconsModal()">
         <svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" fill-rule="evenodd" clip-rule="evenodd">
           <path
             d="M1 12.155c2.256 3.97 4.55 7.918 6.879 11.845h-5.379c-.829 0-1.5-.675-1.5-1.5v-10.345zm2.85.859c3.278 1.952 12.866 7.658 13.121 7.805l-5.162 2.98c-.231.132-.49.201-.751.201-.549 0-1.037-.298-1.299-.75l-5.909-10.236zm1.9-12.813c-.23-.133-.489-.201-.75-.201-.524 0-1.026.277-1.299.75l-3.5 6.062c-.133.23-.201.489-.201.749 0 .527.278 1.028.75 1.3 2.936 1.695 14.58 8.7 17.516 10.396.718.413 1.633.168 2.048-.55l3.5-6.062c.133-.23.186-.488.186-.749 0-.52-.257-1.025-.734-1.3l-17.516-10.395m.25 3.944c1.104 0 2 .896 2 2s-.896 2-2 2-2-.896-2-2 .896-2 2-2" />
         </svg>
       </button>
-      <button type="button" id="manage-area-colors" class="controls-button" title="Alert Areas" onclick="openAreaColorsModal()">
+      <button type="button" id="manage-area-colors" class="controls-button" title="Areas Configuration" onclick="openAreaColorsModal()">
         <svg clip-rule="evenodd" fill-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="2" width="24"
           height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path
@@ -85,13 +85,6 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3>Upload Entities</h3>
-        <div class="cursor-pointer flex align-center">
-          <svg id="close-upload-modal" clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round"
-            stroke-miterlimit="2" width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path
-              d="m12 10.93 5.719-5.72c.146-.146.339-.219.531-.219.404 0 .75.324.75.749 0 .193-.073.385-.219.532l-5.72 5.719 5.719 5.719c.147.147.22.339.22.531 0 .427-.349.75-.75.75-.192 0-.385-.073-.531-.219l-5.719-5.719-5.719 5.719c-.146.146-.339.219-.531.219-.401 0-.75-.323-.75-.75 0-.192.073-.384.22-.531l5.719-5.719-5.72-5.719c-.146-.147-.219-.339-.219-.532 0-.425.346-.749.75-.749.192 0 .385.073.531.219z" />
-          </svg>
-        </div>
       </div>
     </div>
 
@@ -138,7 +131,8 @@
           </div>
         </div>
         <span class="usecase-hint pl-1 pr-1">A valid file is saved in "My use cases" (a file with the same name is replaced): select it in the list and press Load to show it on the map.</span>
-        <div class="flex w-100 justify-end pl-1 pr-1 align-center">
+        <div class="flex w-100 justify-end gap-1 pl-1 pr-1 align-center">
+          <button id="close-upload-button" class="btn btn-secondary" type="button">Close</button>
           <button id="submit-csv-button" class="btn btn-primary" type="button">Upload</button>
         </div>
       </div>
@@ -149,13 +143,6 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3 id="rules-modal-title">Color Rules</h3>
-        <div class="cursor-pointer flex align-center">
-          <svg id="close-rules-modal" clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round"
-            stroke-miterlimit="2" width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path
-              d="m12 10.93 5.719-5.72c.146-.146.339-.219.531-.219.404 0 .75.324.75.749 0 .193-.073.385-.219.532l-5.72 5.719 5.719 5.719c.147.147.22.339.22.531 0 .427-.349.75-.75.75-.192 0-.385-.073-.531-.219l-5.719-5.719-5.719 5.719c-.146.146-.339.219-.531.219-.401 0-.75-.323-.75-.75 0-.192.073-.384.22-.531l5.719-5.719-5.72-5.719c-.146-.147-.219-.339-.219-.532 0-.425.346-.749.75-.749.192 0 .385.073.531.219z" />
-          </svg>
-        </div>
       </div>
     </div>
 
@@ -188,6 +175,9 @@
           </div>
         </div>
       </div>
+      <div class="flex justify-end modal-actions-sticky modal-actions-flush">
+        <button id="close-rules-button" class="btn btn-secondary" type="button">Close</button>
+      </div>
     </div>
   </div>
 
@@ -195,13 +185,6 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3>Global Settings</h3>
-        <div class="cursor-pointer flex align-center" onclick="closeSettingsModal()">
-          <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
-            width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path
-              d="m12 10.93 5.719-5.72c.146-.146.339-.219.531-.219.404 0 .75.324.75.749 0 .193-.073.385-.219.532l-5.72 5.719 5.719 5.719c.147.147.22.339.22.531 0 .427-.349.75-.75.75-.192 0-.385-.073-.531-.219l-5.719-5.719-5.719 5.719c-.146.146-.339.219-.531.219-.401 0-.75-.323-.75-.75 0-.192.073-.384.22-.531l5.719-5.719-5.72-5.719c-.146-.147-.219-.339-.219-.532 0-.425.346-.749.75-.749.192 0 .385.073.531.219z" />
-          </svg>
-        </div>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -240,12 +223,22 @@
             <span class="slider round"></span>
           </label>
         </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span title="Zoom level from which the sources appear: 3 = also when the map is zoomed out, 18 = only when zoomed in close">Source minimum zoom (3 far &ndash; 18 close):</span>
+          <input type="number" id="source-min-zoom-input" class="modal-input" style="width: 80px;" min="3" max="18"
+            value="9">
+        </div>
         <div class="flex align-center justify-between pl-1 pr-1 mt-1">
           <span>Show targets:</span>
           <label class="switch">
             <input type="checkbox" id="display-targets" name="display-targets" checked />
             <span class="slider round"></span>
           </label>
+        </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span title="Zoom level from which the targets appear: 3 = also when the map is zoomed out, 18 = only when zoomed in close">Target minimum zoom (3 far &ndash; 18 close):</span>
+          <input type="number" id="target-min-zoom-input" class="modal-input" style="width: 80px;" min="3" max="18"
+            value="9">
         </div>
         <div class="flex align-center justify-between pl-1 pr-1 mt-1">
           <span>Show alert areas:</span>
@@ -340,7 +333,7 @@
       <hr class="modal-hr">
       <div class="flex flex-col gap-1 wrap">
         <span class="bold">Alert Areas</span>
-        <span class="usecase-hint pl-1 pr-1">General values, used by the categories without a value of their own (see the Alert Areas window).</span>
+        <span class="usecase-hint pl-1 pr-1">General values, used by the categories without a value of their own (see the Areas Configuration window).</span>
         <div class="flex align-center justify-between gap-1 pl-1 pr-1">
           <span>Area fill opacity (0&ndash;100 %):</span>
           <input type="number" id="area-opacity-input" class="modal-input" style="width: 80px;" min="0" max="100"
@@ -366,7 +359,8 @@
             Map</button>
         </div>
       </div>
-      <div class="flex justify-end modal-actions-sticky">
+      <div class="flex justify-end gap-1 modal-actions-sticky">
+        <button id="close-settings-button" class="btn btn-secondary" type="button" onclick="closeSettingsModal()">Close</button>
         <button id="save-settings-button" class="btn btn-primary btn-settings" type="button"
           onclick="applyGlobalSettings()">Apply Settings</button>
       </div>
@@ -378,13 +372,6 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3>Resources</h3>
-        <div class="cursor-pointer flex align-center" onclick="closeResourcesModal()">
-          <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
-            width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path
-              d="m12 10.93 5.719-5.72c.146-.146.339-.219.531-.219.404 0 .75.324.75.749 0 .193-.073.385-.219.532l-5.72 5.719 5.719 5.719c.147.147.22.339.22.531 0 .427-.349.75-.75.75-.192 0-.385-.073-.531-.219l-5.719-5.719-5.719 5.719c-.146.146-.339.219-.531.219-.401 0-.75-.323-.75-.75 0-.192.073-.384.22-.531l5.719-5.719-5.72-5.719c-.146-.147-.219-.339-.219-.532 0-.425.346-.749.75-.749.192 0 .385.073.531.219z" />
-          </svg>
-        </div>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -406,6 +393,9 @@
           </a>
         </li>
       </ul>
+      <div class="flex justify-end modal-actions-sticky modal-actions-flush">
+        <button id="close-resources-button" class="btn btn-secondary" type="button" onclick="closeResourcesModal()">Close</button>
+      </div>
     </div>
   </div>
 
@@ -414,13 +404,6 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3 id="emergency-modal-title">Emergency Service Request</h3>
-        <div class="cursor-pointer flex align-center" onclick="closeEmergencyModal()">
-          <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
-            width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path
-              d="m12 10.93 5.719-5.72c.146-.146.339-.219.531-.219.404 0 .75.324.75.749 0 .193-.073.385-.219.532l-5.72 5.719 5.719 5.719c.147.147.22.339.22.531 0 .427-.349.75-.75.75-.192 0-.385-.073-.531-.219l-5.719-5.719-5.719 5.719c-.146.146-.339.219-.531.219-.401 0-.75-.323-.75-.75 0-.192.073-.384.22-.531l5.719-5.719-5.72-5.719c-.146-.147-.219-.339-.219-.532 0-.425.346-.749.75-.749.192 0 .385.073.531.219z" />
-          </svg>
-        </div>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -442,6 +425,7 @@
         </div>
         <div class="flex w-100 justify-end gap-1 mt-1">
           <button id="emergency-delete-button" class="btn btn-danger" type="button">Delete</button>
+          <button id="emergency-close-button" class="btn btn-secondary" type="button" onclick="closeEmergencyModal()">Close</button>
           <button id="emergency-submit-button" class="btn btn-primary" type="button">Submit</button>
         </div>
       </div>
@@ -458,13 +442,7 @@
   <div id="area-colors-modal" class="crud-modal-border crud-modal" data-resizable="true">
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
-        <h3>Alert Areas</h3>
-        <div class="cursor-pointer flex align-center" onclick="closeAreaColorsModal()">
-          <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
-            width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path d="m12 10.93 5.719-5.72c.146-.146.339-.219.531-.219.404 0 .75.324.75.749 0 .193-.073.385-.219.532l-5.72 5.719 5.719 5.719c.147.147.22.339.22.531 0 .427-.349.75-.75.75-.192 0-.385-.073-.531-.219l-5.719-5.719-5.719 5.719c-.146.146-.339.219-.531.219-.401 0-.75-.323-.75-.75 0-.192.073-.384.22-.531l5.719-5.719-5.72-5.719c-.146-.147-.219-.339-.219-.532 0-.425.346-.749.75-.749.192 0 .385.073.531.219z" />
-          </svg>
-        </div>
+        <h3>Areas Configuration</h3>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -485,7 +463,7 @@
       </div>
       <div class="icon-upload-footer modal-actions-sticky">
         <span id="area-colors-note" class="icon-footer-note"></span>
-        <button id="cancel-area-colors-button" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="cancel-area-colors-button" class="btn btn-secondary" type="button">Close</button>
         <button id="save-area-colors-button" class="btn btn-primary" type="button">Save changes</button>
       </div>
     </div>
@@ -495,13 +473,7 @@
   <div id="icons-modal" class="crud-modal-border crud-modal" data-resizable="true" data-view="library" data-mode="upload">
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
-        <h3 id="icons-modal-title">Manage Icons</h3>
-        <div class="cursor-pointer flex align-center" onclick="closeIconsModal()">
-          <svg clip-rule="evenodd" fill-rule="evenodd" fill="white" stroke-linejoin="round" stroke-miterlimit="2"
-            width="16" height="16" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path d="m12 10.93 5.719-5.72c.146-.146.339-.219.531-.219.404 0 .75.324.75.749 0 .193-.073.385-.219.532l-5.72 5.719 5.719 5.719c.147.147.22.339.22.531 0 .427-.349.75-.75.75-.192 0-.385-.073-.531-.219l-5.719-5.719-5.719 5.719c-.146.146-.339.219-.531.219-.401 0-.75-.323-.75-.75 0-.192.073-.384.22-.531l5.719-5.719-5.72-5.719c-.146-.147-.219-.339-.219-.532 0-.425.346-.749.75-.749.192 0 .385.073.531.219z" />
-          </svg>
-        </div>
+        <h3 id="icons-modal-title">Icons Management</h3>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -512,18 +484,21 @@
           <span class="icon-chip" data-filter="default">Default</span>
           <span class="icon-chip" data-filter="custom">Custom</span>
         </div>
-        <div class="icon-toolbar-actions">
-          <button id="restore-default-icons-button" class="btn btn-secondary" type="button" title="Delete the custom versions of default icons">Restore defaults</button>
-          <button id="delete-custom-icons-button" class="btn btn-danger" type="button" title="Delete every custom icon">Delete all custom</button>
-          <button id="open-icon-upload-button" class="btn btn-primary" type="button" onclick="openIconUploadForm()">+ Upload new icon</button>
-          <button id="open-icon-bulk-button" class="btn btn-primary" type="button" onclick="openIconBulkView()">+ Upload multiple</button>
-        </div>
       </div>
 
       <div id="icons-rejected-banner" class="icon-rejected-banner" style="display:none"></div>
 
       <!-- Grid display of the current icons -->
       <div id="icons-grid" class="icon-grid"></div>
+      <div class="icon-upload-footer">
+        <div class="icon-toolbar-actions">
+          <button id="restore-default-icons-button" class="btn btn-secondary" type="button" title="Delete the custom versions of default icons">Restore defaults</button>
+          <button id="delete-custom-icons-button" class="btn btn-danger" type="button" title="Delete every custom icon">Delete all custom</button>
+          <button id="open-icon-upload-button" class="btn btn-primary" type="button" onclick="openIconUploadForm()">+ Upload new icon</button>
+          <button id="open-icon-bulk-button" class="btn btn-primary" type="button" onclick="openIconBulkView()">+ Upload multiple</button>
+        </div>
+        <button id="close-icons-button" class="btn btn-secondary" type="button" onclick="closeIconsModal()">Close</button>
+      </div>
       </div>
 
       <!-- Bulk upload section -->
