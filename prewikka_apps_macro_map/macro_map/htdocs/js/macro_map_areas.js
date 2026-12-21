@@ -5,19 +5,26 @@
 // Between overlayPane (400) and shadowPane (500, links), so entity tooltips win over areas.
 const ALERT_AREAS_PANE = "alertAreasPane";
 const ALERT_AREAS_PANE_Z_INDEX = 450;
-const DEFAULT_AREA_OPACITY_PERCENT = 25;
+const DEFAULT_AREA_TRANSPARENCY_PERCENT = 0;
 // Only technical bounds: the user chooses the value, the defaults are just a good starting point.
-const MIN_AREA_OPACITY_PERCENT = 0;
-const MAX_AREA_OPACITY_PERCENT = 100;
+const MIN_AREA_TRANSPARENCY_PERCENT = 0;
+const MAX_AREA_TRANSPARENCY_PERCENT = 100;
 const DEFAULT_AREA_BORDER_WEIGHT = 2;
 const MIN_AREA_BORDER_WEIGHT = 0;
 const MAX_AREA_BORDER_WEIGHT = 50;
-const AREA_FILL_PATTERNS = [["solid", "Solid"], ["diagonal", "Diagonal lines"], ["cross", "Cross-hatch"], ["dots", "Dots"]];
+const AREA_FILL_PATTERNS = [
+  ["solid", "Solid"], ["diagonal", "Diagonal lines"], ["cross", "Cross-hatch"], ["dots", "Dots"],
+  ["diagonal-opposite", "Diagonal lines (opposite)"], ["horizontal", "Horizontal lines"], ["vertical", "Vertical lines"], ["grid", "Grid"]
+];
 const AREA_BORDER_STYLES = [["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]];
 const AREA_SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const AREA_PATTERN_TILE_SIZE = 8;
+const AREA_SWATCH_WIDTH = 48;
+const AREA_SWATCH_HEIGHT = 34;
+const AREA_SWATCH_MAX_BORDER = 6;
+let areaSwatchPatternCounter = 0;
 
-let areaFillOpacityPercent = DEFAULT_AREA_OPACITY_PERCENT;
+let areaTransparencyPercent = DEFAULT_AREA_TRANSPARENCY_PERCENT;
 let areaBorderWeight = DEFAULT_AREA_BORDER_WEIGHT;
 let showAlertAreas = true;
 let alertAreasGroup = null;
@@ -52,8 +59,8 @@ function clampAreaNumber(rawValue, minimum, maximum, fallback) {
 }
 
 
-function normalizeAreaOpacityPercent(value) {
-  return clampAreaNumber(value, MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT, DEFAULT_AREA_OPACITY_PERCENT);
+function normalizeAreaTransparencyPercent(value) {
+  return clampAreaNumber(value, MIN_AREA_TRANSPARENCY_PERCENT, MAX_AREA_TRANSPARENCY_PERCENT, DEFAULT_AREA_TRANSPARENCY_PERCENT);
 }
 
 
@@ -69,7 +76,7 @@ function buildAreaPathStyle(style) {
     color: style.color,
     weight: borderWeight,
     fillColor: style.color,
-    fillOpacity: (style.opacity ?? areaFillOpacityPercent) / 100,
+    fillOpacity: (100 - (style.transparency ?? areaTransparencyPercent)) / 100,
     ...getLineStyleOptions(style.borderStyle, borderWeight)
   };
 }
@@ -106,17 +113,35 @@ function createAreaPatternElement(patternName, color, patternId) {
     pattern.appendChild(line);
   };
 
-  if (patternName === "diagonal") {
-    pattern.setAttribute("patternTransform", "rotate(45)");
-    addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 3);
-  } else if (patternName === "cross") {
-    pattern.setAttribute("patternTransform", "rotate(45)");
-    addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 2);
-    addLine(0, middle, AREA_PATTERN_TILE_SIZE, middle, 2);
-  } else {
-    const dot = document.createElementNS(AREA_SVG_NAMESPACE, "circle");
-    Object.entries({ cx: middle, cy: middle, r: 2, fill: color }).forEach(([name, value]) => dot.setAttribute(name, value));
-    pattern.appendChild(dot);
+  switch (patternName) {
+    case "diagonal":
+      pattern.setAttribute("patternTransform", "rotate(45)");
+      addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 3);
+      break;
+    case "diagonal-opposite":
+      pattern.setAttribute("patternTransform", "rotate(-45)");
+      addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 3);
+      break;
+    case "cross":
+      pattern.setAttribute("patternTransform", "rotate(45)");
+      addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 2);
+      addLine(0, middle, AREA_PATTERN_TILE_SIZE, middle, 2);
+      break;
+    case "horizontal":
+      addLine(0, middle, AREA_PATTERN_TILE_SIZE, middle, 3);
+      break;
+    case "vertical":
+      addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 3);
+      break;
+    case "grid":
+      addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 2);
+      addLine(0, middle, AREA_PATTERN_TILE_SIZE, middle, 2);
+      break;
+    default: {
+      const dot = document.createElementNS(AREA_SVG_NAMESPACE, "circle");
+      Object.entries({ cx: middle, cy: middle, r: 2, fill: color }).forEach(([name, value]) => dot.setAttribute(name, value));
+      pattern.appendChild(dot);
+    }
   }
   return pattern;
 }
@@ -169,7 +194,7 @@ function applyAlertAreasVisibility() {
 
 
 function loadAreaSettings(globalSettings) {
-  areaFillOpacityPercent = normalizeAreaOpacityPercent(globalSettings.area_fill_opacity);
+  areaTransparencyPercent = normalizeAreaTransparencyPercent(globalSettings.area_transparency);
   areaBorderWeight = normalizeAreaBorderWeight(globalSettings.area_border_weight);
   showAlertAreas = globalSettings.show_alert_areas ?? true;
   applyAlertAreasStyle();
@@ -179,7 +204,7 @@ function loadAreaSettings(globalSettings) {
 
 function getAreaSettingsToSave() {
   return {
-    area_fill_opacity: areaFillOpacityPercent,
+    area_transparency: areaTransparencyPercent,
     area_border_weight: areaBorderWeight,
     show_alert_areas: showAlertAreas
   };
@@ -188,22 +213,22 @@ function getAreaSettingsToSave() {
 
 function fillAreaSettingsForm() {
   $("#show-alert-areas").prop("checked", showAlertAreas);
-  $("#area-opacity-input").val(areaFillOpacityPercent);
+  $("#area-transparency-input").val(areaTransparencyPercent);
   $("#area-border-input").val(areaBorderWeight);
 }
 
 
 // Reads the settings form and applies the changes; an invalid value is replaced by the default in the form too.
 function applyAreaSettingsFromForm() {
-  const newOpacityPercent = normalizeAreaOpacityPercent($("#area-opacity-input").val());
+  const newTransparencyPercent = normalizeAreaTransparencyPercent($("#area-transparency-input").val());
   const newBorderWeight = normalizeAreaBorderWeight($("#area-border-input").val());
   const newShowAreas = $("#show-alert-areas").is(":checked");
-  $("#area-opacity-input").val(newOpacityPercent);
+  $("#area-transparency-input").val(newTransparencyPercent);
   $("#area-border-input").val(newBorderWeight);
 
-  const styleChanged = newOpacityPercent !== areaFillOpacityPercent || newBorderWeight !== areaBorderWeight;
+  const styleChanged = newTransparencyPercent !== areaTransparencyPercent || newBorderWeight !== areaBorderWeight;
   const visibilityChanged = newShowAreas !== showAlertAreas;
-  areaFillOpacityPercent = newOpacityPercent;
+  areaTransparencyPercent = newTransparencyPercent;
   areaBorderWeight = newBorderWeight;
   showAlertAreas = newShowAreas;
 
@@ -232,7 +257,7 @@ async function loadAreaColors() {
 function areaEntryToStyle(entry) {
   return {
     color: String(entry.color).toUpperCase(),
-    opacity: entry.opacity ?? null,
+    transparency: entry.transparency ?? null,
     border: entry.border ?? null,
     fillPattern: entry.fill_pattern || "solid",
     borderStyle: entry.border_style || "solid"
@@ -349,7 +374,7 @@ function getAreaRowOrigin(row) {
   if (!defaultEntry) return "Custom";
 
   const defaultRow = areaEntryToRow(defaultEntry);
-  const isSameAsDefault = ["color", "opacity", "border", "fillPattern", "borderStyle"].every(field => defaultRow[field] === row[field]);
+  const isSameAsDefault = ["color", "transparency", "border", "fillPattern", "borderStyle"].every(field => defaultRow[field] === row[field]);
   return isSameAsDefault ? "Default" : "Custom";
 }
 
@@ -375,6 +400,46 @@ function parseAreaStyleNumber(rawValue, minimum, maximum) {
 }
 
 
+// Draws the row preview like the map does: fill with transparency and pattern, then the border at full opacity.
+// Empty transparency or border use the general values; the border is capped so it fits in the small square.
+function renderAreaSwatch(swatchElement, row) {
+  const transparency = row.transparency ?? areaTransparencyPercent;
+  const borderWeight = Math.min(row.border ?? areaBorderWeight, AREA_SWATCH_MAX_BORDER);
+
+  const svg = document.createElementNS(AREA_SVG_NAMESPACE, "svg");
+  svg.setAttribute("width", AREA_SWATCH_WIDTH);
+  svg.setAttribute("height", AREA_SWATCH_HEIGHT);
+
+  let fill = row.color;
+  if (row.fillPattern !== "solid") {
+    const patternId = "area-swatch-pattern-" + (++areaSwatchPatternCounter);
+    const definitions = document.createElementNS(AREA_SVG_NAMESPACE, "defs");
+    definitions.appendChild(createAreaPatternElement(row.fillPattern, row.color, patternId));
+    svg.appendChild(definitions);
+    fill = `url(#${patternId})`;
+  }
+
+  const fillRectangle = document.createElementNS(AREA_SVG_NAMESPACE, "rect");
+  Object.entries({ x: 0, y: 0, width: AREA_SWATCH_WIDTH, height: AREA_SWATCH_HEIGHT, fill, "fill-opacity": (100 - transparency) / 100 })
+    .forEach(([name, value]) => fillRectangle.setAttribute(name, value));
+  svg.appendChild(fillRectangle);
+
+  if (borderWeight > 0) {
+    const lineStyle = getLineStyleOptions(row.borderStyle, borderWeight);
+    const borderRectangle = document.createElementNS(AREA_SVG_NAMESPACE, "rect");
+    Object.entries({
+      x: borderWeight / 2, y: borderWeight / 2, width: AREA_SWATCH_WIDTH - borderWeight, height: AREA_SWATCH_HEIGHT - borderWeight,
+      fill: "none", stroke: row.color, "stroke-width": borderWeight, "stroke-linecap": lineStyle.lineCap
+    }).forEach(([name, value]) => borderRectangle.setAttribute(name, value));
+    if (lineStyle.dashArray) borderRectangle.setAttribute("stroke-dasharray", lineStyle.dashArray);
+    svg.appendChild(borderRectangle);
+  }
+
+  swatchElement.querySelector("svg")?.remove();
+  swatchElement.insertBefore(svg, swatchElement.firstChild);
+}
+
+
 function updateAreaOriginChip(chipElement, row) {
   const origin = getAreaRowOrigin(row);
   chipElement.text(origin).attr("class", "icon-chip area-origin-chip")
@@ -395,8 +460,12 @@ function buildAreaColorRow(row, index, usedCategories) {
   });
   categorySelect.val(row.category);
 
+  const swatch = $('<span class="area-swatch" title="Click to change the colour"></span>').append(
+    $('<input type="color" class="area-color-input" aria-label="Colour">').val(row.color.toLowerCase())
+  );
+  renderAreaSwatch(swatch[0], row);
   const colorCell = $('<span class="area-colour-cell"></span>').append(
-    $('<input type="color" class="modal-input area-color-input">').val(row.color.toLowerCase()),
+    swatch,
     $('<span class="area-hex"></span>').text(row.color)
   );
   const originChip = $("<span></span>");
@@ -407,8 +476,8 @@ function buildAreaColorRow(row, index, usedCategories) {
       $('<span class="icon-bulk-number"></span>').text(index + 1),
       categorySelect,
       colorCell,
-      buildAreaNumberInput("area-opacity-cell", row.opacity, MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT, areaFillOpacityPercent,
-        `Fill opacity (%), from ${MIN_AREA_OPACITY_PERCENT} to ${MAX_AREA_OPACITY_PERCENT}. Empty: the general value of Global Settings`),
+      buildAreaNumberInput("area-transparency-cell", row.transparency, MIN_AREA_TRANSPARENCY_PERCENT, MAX_AREA_TRANSPARENCY_PERCENT, areaTransparencyPercent,
+        `Transparency (%), from ${MIN_AREA_TRANSPARENCY_PERCENT} (solid) to ${MAX_AREA_TRANSPARENCY_PERCENT} (invisible). Empty: the general value of Global Settings`),
       buildAreaNumberInput("area-border-cell", row.border, MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT, areaBorderWeight,
         `Border thickness, from ${MIN_AREA_BORDER_WEIGHT} to ${MAX_AREA_BORDER_WEIGHT}. Empty: the general value of Global Settings`),
       buildAreaOptionSelect("area-fill-pattern-select", AREA_FILL_PATTERNS, row.fillPattern, "Fill pattern"),
@@ -430,7 +499,7 @@ function updateAreaColorsSummary() {
   $("#save-area-colors-button").prop("disabled", areaColorsSaving || hasIncompleteRow);
   $("#area-colors-note").text(hasIncompleteRow
     ? "Choose a category for every new row, or remove it."
-    : "Categories without a row are drawn in grey. The first category of an alert that has a colour wins. An empty Fill % or Border uses the general value.");
+    : "Categories without a row are drawn in grey. The first category of an alert that has a colour wins. An empty Transparency or Border uses the general value.");
 }
 
 
@@ -463,7 +532,7 @@ function closeAreaColorsModal() {
 
 
 function addAreaColorRow() {
-  areaColorRows.push({ category: "", color: NEW_AREA_ROW_COLOR, opacity: null, border: null, fillPattern: "solid", borderStyle: "solid", isNew: true });
+  areaColorRows.push({ category: "", color: NEW_AREA_ROW_COLOR, transparency: null, border: null, fillPattern: "solid", borderStyle: "solid", isNew: true });
   renderAreaColorRows();
   $("#area-colors-body").scrollTop($("#area-colors-body")[0].scrollHeight);
 }
@@ -479,7 +548,7 @@ async function saveAreaColorRows() {
   const rowsToSave = areaColorRows.map(row => ({
     category: row.category,
     color: row.color,
-    opacity: row.opacity,
+    transparency: row.transparency,
     border: row.border,
     fill_pattern: row.fillPattern,
     border_style: row.borderStyle
@@ -526,15 +595,16 @@ $(document).off(".areaColors")
     row.color = String($(this).val()).toUpperCase();
     const rowElement = $(this).closest(".icon-bulk-row");
     rowElement.find(".area-hex").text(row.color);
+    renderAreaSwatch(rowElement.find(".area-swatch")[0], row);
     updateAreaOriginChip(rowElement.find(".area-origin-chip"), row);
   })
-  .on("change.areaColors", ".area-opacity-cell, .area-border-cell, .area-fill-pattern-select, .area-border-style-select", function () {
+  .on("change.areaColors", ".area-transparency-cell, .area-border-cell, .area-fill-pattern-select, .area-border-style-select", function () {
     const row = getAreaRowFromElement(this);
     if (!row) return;
     const cell = $(this);
-    if (cell.hasClass("area-opacity-cell")) {
-      row.opacity = parseAreaStyleNumber(cell.val(), MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT);
-      cell.val(row.opacity ?? "");
+    if (cell.hasClass("area-transparency-cell")) {
+      row.transparency = parseAreaStyleNumber(cell.val(), MIN_AREA_TRANSPARENCY_PERCENT, MAX_AREA_TRANSPARENCY_PERCENT);
+      cell.val(row.transparency ?? "");
     } else if (cell.hasClass("area-border-cell")) {
       row.border = parseAreaStyleNumber(cell.val(), MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT);
       cell.val(row.border ?? "");
@@ -543,7 +613,9 @@ $(document).off(".areaColors")
     } else {
       row.borderStyle = cell.val();
     }
-    updateAreaOriginChip($(this).closest(".icon-bulk-row").find(".area-origin-chip"), row);
+    const rowElement = $(this).closest(".icon-bulk-row");
+    renderAreaSwatch(rowElement.find(".area-swatch")[0], row);
+    updateAreaOriginChip(rowElement.find(".area-origin-chip"), row);
   })
   .on("click.areaColors", ".area-row-remove", function () {
     const row = getAreaRowFromElement(this);

@@ -16,6 +16,7 @@ class FieldGroup(Enum):
     # Icon = "Icon"  # future development
 
 DIRECTIONS_ALLOWED = {"Up", "Down", "Left", "Right"}
+NAME_POSITIONS_ALLOWED = DIRECTIONS_ALLOWED | {"Center"}
 
 FIELD_GROUP_MAP = {
     "Number": FieldGroup.Integers,
@@ -195,7 +196,7 @@ class MacroMapDatabase(database.DatabaseHelper):
 
         errors.extend(self._validate_coordinates(row))
 
-        errors.extend(self._validate_directions("NamePos", self._get_optional_value(row, "NamePos")))
+        errors.extend(self._validate_directions("NamePos", self._get_optional_value(row, "NamePos"), NAME_POSITIONS_ALLOWED))
         errors.extend(self._validate_directions("AlertPos", self._get_optional_value(row, "AlertPos")))
 
         errors.extend(self._validate_non_negative_int("IconSize", self._get_optional_value(row, "IconSize")))
@@ -257,10 +258,10 @@ class MacroMapDatabase(database.DatabaseHelper):
             return [f"- {field}: out of range ({min_v}..{max_v})"]
         return []
 
-    def _validate_directions(self, field: str, value: Any) -> List[str]:
+    def _validate_directions(self, field: str, value: Any, allowed_values=DIRECTIONS_ALLOWED) -> List[str]:
         s = "" if value is None else str(value).strip()
-        if s not in DIRECTIONS_ALLOWED:
-            allowed = ", ".join(sorted(DIRECTIONS_ALLOWED))
+        if s not in allowed_values:
+            allowed = ", ".join(sorted(allowed_values))
             return [f"- {field}: must be one of [{allowed}]"]
         return []
 

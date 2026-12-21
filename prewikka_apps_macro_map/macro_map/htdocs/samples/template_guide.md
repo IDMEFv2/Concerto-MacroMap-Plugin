@@ -253,7 +253,7 @@ Zoom levels define **when** labels and badges appear on the map.
 | GeoLocation       | Text     | `latitude, longitude[, altitude]`; latitude -90 to 90, longitude -180 to 180 |
 | Icon              | Text     | Administration, Airport, Bank, Hospital, Industry, Nuclear, Port, Radar, Telecom, Water, Drone |
 | IconSize          | Integer  | ≥ 0                                              |
-| NamePos           | Enum     | Up, Down, Left, Right                            |
+| NamePos           | Enum     | Up, Down, Left, Right, Center                    |
 | NameZoom          | Integer  | 3 to 12                                          |
 | AlertPos          | Enum     | Up, Down, Left, Right                            |
 | AlertZoom         | Integer  | 3 to 12                                          |

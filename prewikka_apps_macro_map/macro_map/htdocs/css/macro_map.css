@@ -98,6 +98,20 @@
   overflow-y: auto;
 }
 
+.modal-x-button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-size: 2rem;
+  line-height: 1;
+  padding: 0 0.5rem;
+  cursor: pointer;
+}
+
+.custom-modal-header .justify-between {
+  align-items: center;
+}
+
 .custom-modal-header {
   flex: 0 0 auto;
   border-top-left-radius: 8px;
@@ -223,6 +237,10 @@
 
 .badge-box.badge-pos-down {
   transform: translate(-50%, calc(var(--icon-radius, 1rem) * var(--icon-scale, 1) + var(--badge-gap)));
+}
+
+.badge-box.badge-pos-center {
+  transform: translate(-50%, -50%);
 }
 
 .name-display {
@@ -448,7 +466,7 @@
 
 .icon-bulk-head.area-grid,
 .icon-bulk-row-main.area-grid {
-  grid-template-columns: 3rem minmax(0, 2.4fr) 10.5rem 6.5rem 6.5rem 10rem 8rem 7rem 3.5rem;
+  grid-template-columns: 3rem minmax(0, 2.4fr) 10.5rem 9.5rem 6.5rem 10rem 8rem 7rem 3.5rem;
 }
 
 .area-colour-cell {
@@ -457,10 +475,35 @@
   gap: 0.5rem;
 }
 
-.area-colour-cell input[type="color"] {
+/* The preview sits under the real colour input, which is transparent and covers it: a click opens the native picker. */
+.area-swatch {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
   width: 48px;
   height: 34px;
-  padding: 2px;
+  cursor: pointer;
+  background: repeating-conic-gradient(#ddd 0% 25%, #fff 0% 50%) 0 0 / 12px 12px;
+}
+
+.area-swatch svg {
+  display: block;
+}
+
+.area-swatch:focus-within {
+  outline: 2px solid #2b6cb0;
+  outline-offset: 1px;
+}
+
+.area-swatch input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .area-hex {
@@ -522,23 +565,6 @@ input:checked + .slider:before {
 .btn-settings {
   min-width: 150px;
   text-align: center;
-}
-
-.upload-type-hr {
-  border: none;
-  border-top: 3px double #333333;
-  color: #333333;
-  overflow: visible;
-  text-align: center;
-  height: 5px;
-}
-
-.upload-type-hr::after {
-  background: white;
-  content: "Customized Upload";
-  padding: 0 4px;
-  position: relative;
-  top: -13px;
 }
 
 .version {
@@ -672,8 +698,22 @@ div.prewikka-view-config {
   font-size: 1.2rem;
 }
 
-.icon-chip[data-filter] {
+.icon-chip[data-filter],
+.icon-chip[data-type-filter] {
   cursor: pointer;
+}
+
+.icon-chips-separator {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 0.4rem;
+  background: #c9ced6;
+}
+
+.icon-no-type {
+  padding: 1.5rem 0;
+  color: #5b6676;
+  font-size: 1.2rem;
 }
 
 .icon-chip-active {
@@ -981,7 +1021,8 @@ div.prewikka-view-config {
   border-color: #2b6cb0;
 }
 
-.icon-chip[data-filter]:hover {
+.icon-chip[data-filter]:hover,
+.icon-chip[data-type-filter]:hover {
   border-color: #2b6cb0;
 }
 
@@ -1247,4 +1288,12 @@ div.prewikka-view-config {
 .usecase-hint {
   color: #666;
   font-size: 1.2rem;
+}
+
+.usecase-message {
+  color: #333;
+  font-size: 1.2rem;
+  font-weight: bold;
+  white-space: pre-line;
+  word-break: break-word;
 }

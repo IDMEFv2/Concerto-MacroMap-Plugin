@@ -103,24 +103,33 @@ class PresetsViewMixin(object):
         return filename
 
 
+    def _usecase_name_exists(self, safe_name):
+        """True when a preset or a saved use case of the user already has this name (case ignored)."""
+        wanted_name = safe_name.lower()
+        for folder in (self._get_usecases_dir(), self._get_presets_dir()):
+            if folder and os.path.isdir(folder) and any(name.lower() == wanted_name for name in os.listdir(folder)):
+                return True
+        return False
+
+
     def _save_usecase(self, filename, csv_content):
-        """Saves the use case in the user folder. Returns (saved_name, replaced, skip_reason)."""
+        """Saves the use case in the user folder, never over an existing name. Returns (saved_name, skip_reason)."""
         if self._get_user_storage_dir() is None:
-            return None, False, "User not recognised"
+            return None, "User not recognised"
 
         safe_name = self._clean_usecase_filename(filename)
         if safe_name is None:
-            return None, False, "Invalid file name"
+            return None, "Invalid file name"
 
-        usecases_dir = self._get_usecases_dir(create=True)
-        target_path = os.path.join(usecases_dir, safe_name)
-        replaced = os.path.isfile(target_path)
+        if self._usecase_name_exists(safe_name):
+            return None, "A use case with this name already exists"
 
+        target_path = os.path.join(self._get_usecases_dir(create=True), safe_name)
         temp_path = target_path + ".tmp"
         with open(temp_path, "w", encoding="utf-8", newline="") as usecase_file:
             usecase_file.write(csv_content)
         os.replace(temp_path, target_path)
-        return safe_name, replaced, None
+        return safe_name, None
 
 
     def _resolve_usecase_path(self, raw_filename):
@@ -233,11 +242,10 @@ class PresetsViewMixin(object):
 
         # The use case is saved only after the CSV passed the validation.
         filename = env.request.parameters.get("filename")
-        saved_name, replaced, skip_reason = (None, False, None)
+        saved_name, skip_reason = (None, None)
         if filename:
-            saved_name, replaced, skip_reason = self._save_usecase(filename, csv_content)
+            saved_name, skip_reason = self._save_usecase(filename, csv_content)
         result["usecase_saved_as"] = saved_name
-        result["usecase_replaced"] = replaced
         result["usecase_not_saved_reason"] = skip_reason
         return result
 

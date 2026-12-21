@@ -219,6 +219,7 @@ function getNameBadgePosClass(badge_position, name_position) {
     case "Up": result = "badge-pos-up"; break;
     case "Down": result = "badge-pos-down"; break;
     case "Left": result = "badge-pos-left"; break;
+    case "Center": result = "badge-pos-center"; break;
     case "Right":
     default: result = "badge-pos-right"; break;
   }
@@ -442,3 +443,91 @@ function resolveColorByRules(entity) {
 }
 
 
+// "Add" of a use case. Same entity: same EntityName and same latitude and longitude (altitude ignored).
+const SAME_COORDINATE_TOLERANCE = 1e-9;
+const ADD_MESSAGE_MAX_ITEMS = 10;
+
+function isSameMapEntity(entity, asset) {
+  return entity.entity_name === asset.entity_name
+    && Math.abs(Number(entity.lat) - Number(asset.lat)) < SAME_COORDINATE_TOLERANCE
+    && Math.abs(Number(entity.lng) - Number(asset.lng)) < SAME_COORDINATE_TOLERANCE;
+}
+
+
+// Which assets replace an entity already on the map and which are new. A replaced entity keeps the Number it has on the map;
+// a new one whose Number is taken gets the first free ones after the highest, and the LinksTo of the file follow the change.
+function planAddAssets(existingEntities, incomingAssets) {
+  const matchedEntities = new Set();
+  const matches = incomingAssets.map(asset => {
+    const sameEntity = existingEntities.find(entity => !matchedEntities.has(entity) && isSameMapEntity(entity, asset));
+    if (sameEntity) matchedEntities.add(sameEntity);
+    return sameEntity || null;
+  });
+
+  const usedNumbers = new Set(existingEntities.map(entity => Number(entity.number)));
+  let nextFreeNumber = Math.max(0, ...usedNumbers) + 1;
+  const newNumberByOldNumber = new Map();
+
+  incomingAssets.forEach((asset, index) => {
+    const oldNumber = Number(asset.number);
+    if (matches[index]) {
+      newNumberByOldNumber.set(oldNumber, Number(matches[index].number));
+    } else if (usedNumbers.has(oldNumber)) {
+      newNumberByOldNumber.set(oldNumber, nextFreeNumber);
+      usedNumbers.add(nextFreeNumber);
+      nextFreeNumber += 1;
+    } else {
+      newNumberByOldNumber.set(oldNumber, oldNumber);
+      usedNumbers.add(oldNumber);
+    }
+  });
+
+  const remapLinks = links => String(links || "").replace(/\d+/g, token => String(newNumberByOldNumber.get(Number(token)) ?? token));
+  const rewritten = incomingAssets.map(asset => ({
+    ...asset,
+    number: newNumberByOldNumber.get(Number(asset.number)),
+    links_to: remapLinks(asset.links_to)
+  }));
+
+  const replacements = [];
+  const additions = [];
+  const renumbered = [];
+  rewritten.forEach((asset, index) => {
+    if (matches[index]) replacements.push({ existing: matches[index], incoming: asset, originalNumber: incomingAssets[index].number });
+    else additions.push(asset);
+    if (Number(incomingAssets[index].number) !== asset.number) renumbered.push({ from: incomingAssets[index].number, to: asset.number, isReplacement: !!matches[index] });
+  });
+
+  return { replacements, additions, renumbered };
+}
+
+
+function joinLimitedItems(items) {
+  const shown = items.slice(0, ADD_MESSAGE_MAX_ITEMS).join(", ");
+  const hidden = items.length - ADD_MESSAGE_MAX_ITEMS;
+  return hidden > 0 ? `${shown} and ${hidden} more` : shown;
+}
+
+
+function describeAssetForMessage(asset) {
+  return `${asset.name || asset.entity_name} (#${asset.number})`;
+}
+
+
+function buildAddResultMessage(plan, ignoredColumns) {
+  const lines = [`Added: ${plan.additions.length}.`];
+  if (plan.replacements.length) {
+    lines.push(`Replaced (same EntityName and coordinates): ${plan.replacements.length}: `
+      + joinLimitedItems(plan.replacements.map(({ incoming }) => describeAssetForMessage(incoming))) + ".");
+    lines.push("Their colour rules were reset.");
+  }
+  const newlyNumbered = plan.renumbered.filter(item => !item.isReplacement);
+  if (newlyNumbered.length) {
+    lines.push(`Renumbered, because the Number was already in use: ${newlyNumbered.length} (`
+      + joinLimitedItems(newlyNumbered.map(item => `#${item.from} to #${item.to}`)) + ").");
+  }
+  if (ignoredColumns && ignoredColumns.length) {
+    lines.push("Columns not recognised and ignored: " + ignoredColumns.join(", ") + ".");
+  }
+  return lines.join("\n");
+}

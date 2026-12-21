@@ -7,7 +7,8 @@
     {"category": "Safety.Fire", "color": "#E74C3C"},
     {"category": "Climate.Wildfire", "color": "#E74C3C"},
     {"category": "Safety.Explosion", "color": "#F39C12"},
-    {"category": "Meteo.Snow", "color": "#A9D6D6", "opacity": 50},
+    {"category": "Meteo.Snow", "color": "#FFFFFF"},
+    {"category": "Meteo.Fog", "color": "#9E9E9E"},
     {"category": "Safety.Pollution", "color": "#6C5B7B"}
   ]
 }

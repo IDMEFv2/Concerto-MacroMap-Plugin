@@ -14,7 +14,7 @@ from .views_state import UNRECOGNISED_USER_ERROR
 
 ICON_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 MAX_SVG_BYTES = 50 * 1024
-GENERIC_TYPE = "generic"
+ENTITY_TYPE = "entity"
 BINDING_TYPES = ("source", "target")
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 XLINK_NAMESPACE = "http://www.w3.org/1999/xlink"
@@ -375,8 +375,8 @@ class IconsViewMixin(object):
 
         binding_type = (env.request.parameters.get("binding_type") or "").strip()
         binding_value = (env.request.parameters.get("binding_value") or "").strip()
-        is_generic = binding_type == GENERIC_TYPE
-        if not is_generic and binding_value not in self._load_binding_data()[0].get(binding_type, []):
+        is_entity = binding_type == ENTITY_TYPE
+        if not is_entity and binding_value not in self._load_binding_data()[0].get(binding_type, []):
             return {"status": "error", "message": "Invalid category for this type."}
 
         try:
@@ -398,7 +398,7 @@ class IconsViewMixin(object):
             return {"status": "error", "message": "FileSystem Error: %s" % write_error}
 
         try:
-            if is_generic:
+            if is_entity:
                 self._clear_icon_bindings(icon_name, BINDING_TYPES)
             else:
                 self._upsert_custom_binding(binding_type, binding_value, icon_name)

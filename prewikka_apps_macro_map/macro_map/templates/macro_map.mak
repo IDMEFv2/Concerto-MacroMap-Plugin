@@ -85,26 +85,24 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3>Upload Entities</h3>
+        <button type="button" class="modal-x-button" data-close-button="close-upload-button" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
 
     <!-- template upload -->
     <div class="custom-modal-body">
       <div class="flex flex-col gap-1 wrap">
-        <span class="bold">Quick Start - Load a preset Use Case</span>
-        <div id="presets-div" class="flex gap-1 wrap pl-1 pr-1">
-        </div>
-      </div>
-      <hr class="modal-hr upload-type-hr">
-      <div class="flex flex-col gap-1 wrap">
-        <span class="bold">My use cases</span>
+        <span class="bold">Use cases</span>
         <div class="flex flex-col gap-1 pl-1 pr-1">
-          <select id="user-usecases-list" size="5" class="modal-input w-100" disabled></select>
-          <span id="user-usecases-empty" class="usecase-hint">No saved use cases yet. A valid CSV uploaded in Step 2 is saved here, with the name of the file, and can then be loaded.</span>
+          <select id="usecases-list" size="5" class="modal-input w-100" disabled></select>
+          <span id="usecases-empty" class="usecase-hint">No use cases yet. A valid CSV uploaded in Step 2 is saved here, with the name of the file.</span>
+          <span class="usecase-hint">Add puts the entities of the selected use case on the map together with the ones already there (an entity with the same EntityName and coordinates is replaced). Replace shows only the selected use case. The presets cannot be deleted.</span>
           <div class="flex gap-1 justify-end">
             <button id="delete-usecase-button" class="btn btn-danger" type="button" disabled>Delete</button>
-            <button id="load-usecase-button" class="btn btn-primary" type="button" disabled>Load</button>
+            <button id="add-usecase-button" class="btn btn-primary" type="button" disabled>Add</button>
+            <button id="replace-usecase-button" class="btn btn-primary" type="button" disabled>Replace</button>
           </div>
+          <span id="usecase-message" class="usecase-message"></span>
         </div>
       </div>
       <hr class="modal-hr">
@@ -129,11 +127,12 @@
             <button id="clear-csv-button" class="btn btn-danger btn-flat-left" type="button">X</button>
             <input type="file" id="csv-file-input" accept=".csv,text/csv" style="display:none" />
           </div>
+          <button id="submit-csv-button" class="btn btn-primary" type="button">Upload</button>
         </div>
-        <span class="usecase-hint pl-1 pr-1">A valid file is saved in "My use cases" (a file with the same name is replaced): select it in the list and press Load to show it on the map.</span>
+        <span class="usecase-hint pl-1 pr-1">A valid file is saved in "Use cases" (a name already in the list is not accepted): select it in the list and press Add or Replace to show it on the map.</span>
+        <span id="upload-message" class="usecase-message pl-1 pr-1"></span>
         <div class="flex w-100 justify-end gap-1 pl-1 pr-1 align-center">
           <button id="close-upload-button" class="btn btn-secondary" type="button">Close</button>
-          <button id="submit-csv-button" class="btn btn-primary" type="button">Upload</button>
         </div>
       </div>
     </div>
@@ -143,6 +142,7 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3 id="rules-modal-title">Color Rules</h3>
+        <button type="button" class="modal-x-button" data-close-button="close-rules-button" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
 
@@ -185,6 +185,7 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3>Global Settings</h3>
+        <button type="button" class="modal-x-button" data-close-button="close-settings-button" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -335,9 +336,9 @@
         <span class="bold">Alert Areas</span>
         <span class="usecase-hint pl-1 pr-1">General values, used by the categories without a value of their own (see the Areas Configuration window).</span>
         <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-          <span>Area fill opacity (0&ndash;100 %):</span>
-          <input type="number" id="area-opacity-input" class="modal-input" style="width: 80px;" min="0" max="100"
-            value="25">
+          <span>Area transparency (0&ndash;100 %):</span>
+          <input type="number" id="area-transparency-input" class="modal-input" style="width: 80px;" min="0" max="100"
+            value="0">
         </div>
         <div class="flex align-center justify-between gap-1 pl-1 pr-1">
           <span>Area border thickness (0&ndash;50):</span>
@@ -372,6 +373,7 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3>Resources</h3>
+        <button type="button" class="modal-x-button" data-close-button="close-resources-button" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -404,6 +406,7 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3 id="emergency-modal-title">Emergency Service Request</h3>
+        <button type="button" class="modal-x-button" data-close-button="emergency-close-button" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -443,6 +446,7 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3>Areas Configuration</h3>
+        <button type="button" class="modal-x-button" data-close-button="cancel-area-colors-button" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -457,7 +461,7 @@
           <span>Every area is drawn in grey. Press "+ Add category" to give a category a colour.</span>
         </div>
         <div class="icon-bulk-head area-grid">
-          <span>#</span><span>Alert category</span><span>Colour</span><span title="Fill opacity (%), from 0 to 100">Fill %</span><span title="Border thickness, from 0 to 50">Border</span><span title="Fill pattern">Fill</span><span title="Border style">Line</span><span>Origin</span><span></span>
+          <span>#</span><span>Alert category</span><span>Colour</span><span title="Transparency (%), from 0 (solid) to 100 (invisible)">Transparency</span><span title="Border thickness, from 0 to 50">Border</span><span title="Fill pattern">Fill</span><span title="Border style">Line</span><span>Origin</span><span></span>
         </div>
         <div id="area-colors-list" class="icon-bulk-list"></div>
       </div>
@@ -474,6 +478,7 @@
     <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
       <div class="flex justify-between">
         <h3 id="icons-modal-title">Icons Management</h3>
+        <button type="button" class="modal-x-button" data-close-button="close-icons-button" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
     <div class="custom-modal-body">
@@ -483,12 +488,17 @@
           <span class="icon-chip icon-chip-active" data-filter="all">All</span>
           <span class="icon-chip" data-filter="default">Default</span>
           <span class="icon-chip" data-filter="custom">Custom</span>
+          <span class="icon-chips-separator"></span>
+          <span class="icon-chip icon-chip-active" data-type-filter="entity">Entity</span>
+          <span class="icon-chip icon-chip-active" data-type-filter="target">Target</span>
+          <span class="icon-chip icon-chip-active" data-type-filter="source">Source</span>
         </div>
       </div>
 
       <div id="icons-rejected-banner" class="icon-rejected-banner" style="display:none"></div>
 
       <!-- Grid display of the current icons -->
+      <div id="icons-no-type" class="icon-no-type" style="display:none">No type selected: turn on at least one of Entity, Target or Source.</div>
       <div id="icons-grid" class="icon-grid"></div>
       <div class="icon-upload-footer">
         <div class="icon-toolbar-actions">
@@ -513,7 +523,7 @@
           <div class="icon-bulk-empty">
             <span class="bold">No files selected</span>
             <span>Press "Upload files" and choose the SVG files. Max 50 files, 50 KB each.</span>
-            <span>Every row is pre-filled (name from the file, type Generic) and can be edited.</span>
+            <span>Every row is pre-filled (name from the file, type Entity) and can be edited.</span>
           </div>
           <div class="icon-bulk-head">
             <span>#</span><span>Name</span><span>Type</span><span>Category</span><span></span>
@@ -540,7 +550,7 @@
             <div class="icon-field">
               <label class="icon-label" for="icon-type-select">Type</label>
               <select id="icon-type-select" class="modal-input">
-                <option value="generic">Generic</option>
+                <option value="entity">Entity</option>
                 <option value="target">Target</option>
                 <option value="source">Source</option>
               </select>

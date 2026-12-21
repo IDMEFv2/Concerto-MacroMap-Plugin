@@ -13,10 +13,10 @@ from .views_state import UNRECOGNISED_USER_ERROR
 
 AREA_COLORS_FILE = "area_colors.json"
 AREA_COLOR_PATTERN = re.compile(r"^#[0-9A-Fa-f]{6}$")
-# Only technical bounds: opacity is a percentage; the border maximum just keeps absurd values out.
-MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT = 0, 100
+# Only technical bounds: transparency is a percentage; the border maximum just keeps absurd values out.
+MIN_AREA_TRANSPARENCY_PERCENT, MAX_AREA_TRANSPARENCY_PERCENT = 0, 100
 MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT = 0, 50
-AREA_FILL_PATTERNS = ("solid", "diagonal", "cross", "dots")
+AREA_FILL_PATTERNS = ("solid", "diagonal", "diagonal-opposite", "cross", "dots", "horizontal", "vertical", "grid")
 AREA_BORDER_STYLES = ("solid", "dashed", "dotted")
 CATEGORIES_NOT_READABLE_ERROR = {"status": "error", "message": "IDMEFv2 schema not readable."}
 
@@ -32,7 +32,7 @@ def _style_from_entry(entry):
     """Style of a stored or default entry; missing or invalid values fall back to "use the general setting" / solid."""
     fill_pattern, border_style = entry.get("fill_pattern"), entry.get("border_style")
     return {
-        "opacity": _in_range_integer(entry.get("opacity"), MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT),
+        "transparency": _in_range_integer(entry.get("transparency"), MIN_AREA_TRANSPARENCY_PERCENT, MAX_AREA_TRANSPARENCY_PERCENT),
         "border": _in_range_integer(entry.get("border"), MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT),
         "fill_pattern": fill_pattern if fill_pattern in AREA_FILL_PATTERNS else "solid",
         "border_style": border_style if border_style in AREA_BORDER_STYLES else "solid",
@@ -129,7 +129,7 @@ class AreasViewMixin(object):
         os.replace(temporary_path, os.path.join(user_dir, AREA_COLORS_FILE))
 
     def _validate_area_color_rows(self, rows, valid_categories):
-        """Rows as {category: style} (style: uppercase colour, opacity, border, fill pattern, border style), or an error message."""
+        """Rows as {category: style} (style: uppercase colour, transparency, border, fill pattern, border style), or an error message."""
         if not isinstance(rows, list):
             return None, "Invalid rows."
 
@@ -145,10 +145,10 @@ class AreasViewMixin(object):
             if not isinstance(color, str) or not AREA_COLOR_PATTERN.match(color):
                 return None, "Invalid colour for %s: it must be like #RRGGBB." % category
 
-            opacity, border = row.get("opacity"), row.get("border")
-            if opacity is not None and _in_range_integer(opacity, MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT) is None:
-                return None, "Invalid fill opacity for %s: it must be a whole number from %d to %d." % (
-                    category, MIN_AREA_OPACITY_PERCENT, MAX_AREA_OPACITY_PERCENT)
+            transparency, border = row.get("transparency"), row.get("border")
+            if transparency is not None and _in_range_integer(transparency, MIN_AREA_TRANSPARENCY_PERCENT, MAX_AREA_TRANSPARENCY_PERCENT) is None:
+                return None, "Invalid transparency for %s: it must be a whole number from %d to %d." % (
+                    category, MIN_AREA_TRANSPARENCY_PERCENT, MAX_AREA_TRANSPARENCY_PERCENT)
             if border is not None and _in_range_integer(border, MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT) is None:
                 return None, "Invalid border thickness for %s: it must be a whole number from %d to %d." % (
                     category, MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT)
@@ -160,7 +160,7 @@ class AreasViewMixin(object):
                 return None, "Invalid border style for %s." % category
 
             style_by_category[category] = {
-                "color": color.upper(), "opacity": opacity, "border": border,
+                "color": color.upper(), "transparency": transparency, "border": border,
                 "fill_pattern": fill_pattern, "border_style": border_style,
             }
         return style_by_category, None

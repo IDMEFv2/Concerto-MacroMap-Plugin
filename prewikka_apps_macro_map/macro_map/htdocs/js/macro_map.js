@@ -172,22 +172,26 @@ async function initializeMap() {
   
   initializeDraggableModals();
   initializeResizableModals();
-  await initializePresetButtons();
 
   $("#view-config-edit-mode").off("change").on("change", function () {
     $(".map-controls .controls-button").toggle($(this).prop("checked"));
   }).change();
 
+  // The cross in the header does the same as the Close (or Cancel) button of the modal.
+  $(document).on("click", ".modal-x-button", function () {
+    document.getElementById($(this).data("closeButton"))?.click();
+  });
+
   $("#close-upload-button").on("click", function () {
     $('#upload-modal').css('display', 'none');
     $('#modal-mask').css('display', 'none');
-    clearModalSessionState();
+    clearModalSessionState('close-upload');
   })
 
   $("#close-rules-button").on("click", function () {
     $('#rules-modal').css('display', 'none');
     $('#modal-mask').css('display', 'none');
-    clearModalSessionState();
+    clearModalSessionState('close-rules');
   })
 
   $("#add-rule-button").on("click", function () {
@@ -304,8 +308,9 @@ async function initializeMap() {
     await uploadCsvToMyUseCases(selectedCsvText, selectedCsvFile ? selectedCsvFile.name : "");
   });
 
-  $("#user-usecases-list").off("change dblclick").on("change", updateUsecaseButtons).on("dblclick", loadSelectedUsecase);
-  $("#load-usecase-button").off("click").on("click", loadSelectedUsecase);
+  $("#usecases-list").off("change dblclick").on("change", updateUsecaseButtons).on("dblclick", addSelectedUsecaseToMap);
+  $("#add-usecase-button").off("click").on("click", addSelectedUsecaseToMap);
+  $("#replace-usecase-button").off("click").on("click", replaceMapWithSelectedUsecase);
   $("#delete-usecase-button").off("click").on("click", deleteSelectedUsecase);
 
   $("#csv-file-input").off("change").on("change", function (event) {
@@ -479,11 +484,13 @@ async function initializeMap() {
 function openUploadModal(shouldPersistState = true) {
   initializeDraggableModals();
   $("#upload-modal").css('display', 'flex');
+  showUsecaseMessage("");
+  showUploadMessage("");
   refreshUsecasesList();
   centerModal($("#upload-modal"));
   $('#modal-mask').css('display', 'flex');
   if (shouldPersistState) {
-    saveModalSessionState('upload-modal');
+    saveModalSessionState('upload-modal', null, 'open');
   }
 }
 
@@ -906,158 +913,135 @@ function downloadBase64File(filename, contentType, base64Data) {
 }
 
 
-async function initializePresetButtons() {
-  const container = $("#presets-div");
-  if (!container.length) return;
+// Presets (files of the plugin, never deleted) and the use cases of the user share one list.
+var usecaseEntries = [];
 
-  container.empty();
-
-  try {
-    const res = await $.ajax({
-      url: "/macro_map/list_presets",
-      method: "GET",
-      dataType: "json"
-    });
-
-    const presets = Array.isArray(res?.presets) ? res.presets : [];
-
-    if (presets.length === 0) {
-      container.append($("<span>", { text: "No presets available" }));
-      return;
-    }
-
-    presets.forEach(preset => {
-      const filename = (preset?.filename || "").toString();
-      if (!filename) return;
-
-      const displayName = (preset?.display_name || filename).toString();
-      const button = $("<button>", {
-        type: "button",
-        class: "btn btn-primary",
-        text: displayName
-      });
-
-      button.on("click", async function () {
-        await loadPresetAndSubmit(filename);
-      });
-
-      container.append(button);
-    });
-  } catch (xhr) {
-    console.error(xhr?.status, xhr?.responseText);
-    console.error("Failed to load presets");
-    container.append($("<span>", { text: "Failed to load presets" }));
-  }
+function showUsecaseMessage(text) {
+  $("#usecase-message").text(text || "");
 }
 
 
-async function loadPresetAndSubmit(filename) {
-  if (!filename) return;
+function showUploadMessage(text) {
+  $("#upload-message").text(text || "");
+}
 
-  try {
-    const res = await $.ajax({
-      url: "/macro_map/load_preset",
-      method: "POST",
-      dataType: "json",
-      data: { filename: filename }
-    });
 
-    if (!res || res.status !== "success") {
-      console.error("Failed to load preset");
-      return;
-    }
-
-    selectedCsvFile = null;
-    selectedCsvText = (res.csv_content || "").toString();
-    $("#csv-filename").val(res.filename || filename);
-    $("#submit-csv-button").prop("disabled", !selectedCsvText);
-
-    await submitCsvContentToMap(selectedCsvText);
-  } catch (xhr) {
-    console.error(xhr?.status, xhr?.responseText);
-    console.error("Failed to load preset");
-  }
+function getSelectedUsecase() {
+  const selectedKey = $("#usecases-list").val();
+  return usecaseEntries.find(entry => entry.key === selectedKey) || null;
 }
 
 
 function updateUsecaseButtons() {
-  const hasSelection = !!$("#user-usecases-list").val();
-  $("#load-usecase-button").prop("disabled", !hasSelection);
-  $("#delete-usecase-button").prop("disabled", !hasSelection);
+  const selectedUsecase = getSelectedUsecase();
+  $("#add-usecase-button").prop("disabled", !selectedUsecase);
+  $("#replace-usecase-button").prop("disabled", !selectedUsecase);
+  $("#delete-usecase-button").prop("disabled", !selectedUsecase || selectedUsecase.origin !== "user");
 }
 
 
-async function refreshUsecasesList(filenameToSelect) {
-  const list = $("#user-usecases-list");
-  if (!list.length) return;
-
-  let usecases = [];
+async function fetchNameList(url, listField) {
   try {
-    const res = await $.ajax({ url: "/macro_map/list_usecases", method: "GET", dataType: "json" });
-    usecases = Array.isArray(res?.usecases) ? res.usecases : [];
+    const res = await $.ajax({ url: url, method: "GET", dataType: "json" });
+    return Array.isArray(res?.[listField]) ? res[listField] : [];
   } catch (xhr) {
     console.error(xhr?.status, xhr?.responseText);
-    console.error("Failed to load use cases");
+    console.error("Failed to load " + listField);
+    return [];
   }
+}
+
+
+async function refreshUsecasesList(keyToSelect) {
+  const list = $("#usecases-list");
+  if (!list.length) return;
+
+  const previousKey = keyToSelect || list.val();
+  const [presets, usecases] = await Promise.all([
+    fetchNameList("/macro_map/list_presets", "presets"),
+    fetchNameList("/macro_map/list_usecases", "usecases")
+  ]);
+
+  usecaseEntries = [
+    ...presets.map(preset => ({ origin: "preset", filename: (preset?.filename || "").toString() })),
+    ...usecases.map(usecase => ({ origin: "user", filename: (usecase?.filename || "").toString() }))
+  ].filter(entry => entry.filename).map(entry => ({ ...entry, key: entry.origin + ":" + entry.filename }));
 
   list.empty();
-  usecases.forEach(usecase => {
-    const filename = (usecase?.filename || "").toString();
-    if (filename) list.append($("<option>", { value: filename, text: filename }));
+  usecaseEntries.forEach(entry => {
+    list.append($("<option>", { value: entry.key, text: entry.filename, title: entry.origin === "preset" ? "Preset of the plugin: it cannot be deleted" : "" }));
   });
 
-  list.prop("disabled", usecases.length === 0);
-  $("#user-usecases-empty").toggle(usecases.length === 0);
-  if (filenameToSelect) list.val(filenameToSelect);
+  list.prop("disabled", usecaseEntries.length === 0);
+  $("#usecases-empty").toggle(usecaseEntries.length === 0);
+  if (previousKey && usecaseEntries.some(entry => entry.key === previousKey)) list.val(previousKey);
   updateUsecaseButtons();
 }
 
 
-async function loadSelectedUsecase() {
-  const filename = $("#user-usecases-list").val();
-  if (!filename) return;
-
+async function fetchUsecaseCsv(entry) {
+  const url = entry.origin === "preset" ? "/macro_map/load_preset" : "/macro_map/load_usecase";
   try {
-    const res = await $.ajax({
-      url: "/macro_map/load_usecase",
-      method: "POST",
-      dataType: "json",
-      data: { filename: filename }
-    });
-
-    if (!res || res.status !== "success") {
-      console.error("Failed to load use case");
-      return;
-    }
-
-    selectedCsvFile = null;
-    selectedCsvText = (res.csv_content || "").toString();
-    $("#csv-filename").val(res.filename || filename);
-    $("#submit-csv-button").prop("disabled", !selectedCsvText);
-
-    await submitCsvContentToMap(selectedCsvText);
+    const res = await $.ajax({ url: url, method: "POST", dataType: "json", data: { filename: entry.filename } });
+    if (res && res.status === "success") return (res.csv_content || "").toString();
   } catch (xhr) {
     console.error(xhr?.status, xhr?.responseText);
-    console.error("Failed to load use case");
+  }
+  showUsecaseMessage('The use case "' + entry.filename + '" could not be read.');
+  return "";
+}
+
+
+// Replace: only the selected use case stays on the map.
+async function replaceMapWithSelectedUsecase() {
+  const selectedUsecase = getSelectedUsecase();
+  if (!selectedUsecase) return;
+
+  showUsecaseMessage("");
+  const csvText = await fetchUsecaseCsv(selectedUsecase);
+  if (csvText) await submitCsvContentToMap(csvText);
+}
+
+
+// Add: the entities of the use case join the ones on the map; the modal stays open to show what happened.
+async function addSelectedUsecaseToMap() {
+  const selectedUsecase = getSelectedUsecase();
+  if (!selectedUsecase) return;
+
+  showUsecaseMessage("");
+  const csvText = await fetchUsecaseCsv(selectedUsecase);
+  if (!csvText) return;
+
+  try {
+    const res = await $.ajax({ url: "/macro_map/upload_csv", method: "POST", dataType: "json", data: { csv_content: csvText } });
+    if (!res || res.status !== "success") {
+      showUsecaseMessage('The use case "' + selectedUsecase.filename + '" could not be added.');
+      return;
+    }
+    await addAssetsToMap(res.assets || [], res.ignored_columns || []);
+  } catch (xhr) {
+    console.error(xhr?.status, xhr?.responseText);
+    showUsecaseMessage('The use case "' + selectedUsecase.filename + '" could not be added: the CSV was rejected or the server did not answer (details in the browser console).');
   }
 }
 
 
 async function deleteSelectedUsecase() {
-  const filename = $("#user-usecases-list").val();
-  if (!filename) return;
-  if (!window.confirm('Delete the saved use case "' + filename + '"?')) return;
+  const selectedUsecase = getSelectedUsecase();
+  if (!selectedUsecase || selectedUsecase.origin !== "user") return;
+  if (!window.confirm('Delete the saved use case "' + selectedUsecase.filename + '"?')) return;
 
+  showUsecaseMessage("");
   try {
     const res = await $.ajax({
       url: "/macro_map/delete_usecase",
       method: "POST",
       dataType: "json",
-      data: { filename: filename }
+      data: { filename: selectedUsecase.filename }
     });
 
     if (!res || res.status !== "success") {
-      alert((res && res.message) || "The use case could not be deleted.");
+      showUsecaseMessage((res && res.message) || "The use case could not be deleted.");
     }
   } catch (xhr) {
     console.error(xhr?.status, xhr?.responseText);
@@ -1068,10 +1052,15 @@ async function deleteSelectedUsecase() {
 }
 
 
-// Upload of a CSV from Step 2: it is validated and saved in "My use cases" but not shown on the map (Load does that).
 async function uploadCsvToMyUseCases(csvText, filename) {
   if (!csvText || !filename) {
     console.error("No CSV loaded");
+    return;
+  }
+
+  showUploadMessage("");
+  if (usecaseEntries.some(entry => entry.filename.toLowerCase() === filename.toLowerCase())) {
+    showUploadMessage('A use case named "' + filename + '" already exists: rename the file, or delete the existing one first.');
     return;
   }
 
@@ -1089,7 +1078,7 @@ async function uploadCsvToMyUseCases(csvText, filename) {
     }
 
     if (!res.usecase_saved_as) {
-      alert('The file "' + filename + '" was not uploaded: ' + (res.usecase_not_saved_reason || "it could not be saved in My use cases") + ".");
+      showUploadMessage('The file "' + filename + '" was not uploaded: ' + (res.usecase_not_saved_reason || "it could not be saved in Use cases") + ".");
       return;
     }
 
@@ -1098,15 +1087,15 @@ async function uploadCsvToMyUseCases(csvText, filename) {
     $("#csv-filename").val("");
     $("#submit-csv-button").prop("disabled", true);
 
-    await refreshUsecasesList(res.usecase_saved_as);
+    await refreshUsecasesList("user:" + res.usecase_saved_as);
   } catch (xhr) {
     console.error(xhr?.status, xhr?.responseText);
-    console.error("Upload failed (server error)");
+    showUploadMessage('The file "' + filename + '" was not uploaded: the CSV was rejected or the server did not answer (details in the browser console).');
   }
 }
 
 
-// Loads a CSV (preset or file of My use cases) on the map; it never saves it in the list.
+// Replace: loads a CSV (preset or file of Use cases) on the map instead of the entities already there; it never saves it in the list.
 async function submitCsvContentToMap(csvText) {
   if (!csvText) {
     console.error("No CSV loaded");
@@ -1130,6 +1119,7 @@ async function submitCsvContentToMap(csvText) {
 
     $('#upload-modal').css('display', 'none');
     $('#modal-mask').css('display', 'none');
+    clearModalSessionState('after-upload');
 
     const notices = [];
     if (Array.isArray(res.ignored_columns) && res.ignored_columns.length) {
@@ -1152,50 +1142,10 @@ async function renderUploadedAssetsOnMap(assets) {
   const dates = await getMacroDates();
   if (!dates) return;
 
-  (assets || []).forEach(a => {
-    const obj = {
-      id: generateId(),
-      number: a.number,
-      iconType: a.iconType,
-      lat: a.lat,
-      lng: a.lng,
-      altitude: a.altitude,
-      marker_size: globalSizeEnabled ? globalEntitySize : (a.marker_size || 32),
-      name: a.name,
-      location: a.location,
-      name_position: a.name_position,
-      name_visible: a.name_visible,
-      display_position: a.display_position,
-      display_visible: a.display_visible,
-      entity_name: a.entity_name,
-      links_to: a.links_to || "",
-      nationality: a.nationality || "",
-      marker: undefined,
-      name_marker: undefined,
-      badge_marker: undefined,
-      a_high: 0, a_medium: 0, a_low: 0, a_info: 0,
-      rules: createDefaultRules(),
-      related_icons: []
-    };
-    mapEntities.push(obj);
-  });
+  (assets || []).forEach(a => mapEntities.push(createMapEntityFromAsset(a)));
 
   if (mapEntities.length > 0) {
-    try {
-      const response = await fetchAllAlertsBulk(dates);
-      if (response && response.status === "success") {
-        const allAlerts = response.data;
-
-        mapEntities.forEach(obj => {
-          const entityKey = normalizeMacroEntityKey(obj.entity_name);
-          const entityAlerts = allAlerts[entityKey] || allAlerts[obj.entity_name] || [];
-          updateEntityDataAndGraphics(obj, entityAlerts, true);
-        });
-      }
-    } catch (e) {
-      console.error("Bulk load during upload failed", e);
-      mapEntities.forEach(obj => updateEntityDataAndGraphics(obj, [], true));
-    }
+    await updateEntitiesWithBulkAlerts(mapEntities, dates);
     await fetchAllSvgPlansBulk();
   }
 
@@ -1214,17 +1164,95 @@ async function renderUploadedAssetsOnMap(assets) {
   updateBadgesVisibility();
   updateRelatedIconsVisibility();
 
-  if (mapEntities.length > 0) {
-    const points = mapEntities.map(e => [e.lat, e.lng]);
-    const bounds = L.latLngBounds(points);
-    map.fitBounds(bounds, { padding: [50, 50] });
+  fitMapToEntitiesAndSave();
+}
 
-    defaultView = {
-      center: [map.getCenter().lat, map.getCenter().lng],
-      zoom: map.getZoom()
-    };
-    saveCurrentMapState();
+
+function createMapEntityFromAsset(a) {
+  return {
+    id: generateId(),
+    number: a.number,
+    iconType: a.iconType,
+    lat: a.lat,
+    lng: a.lng,
+    altitude: a.altitude,
+    marker_size: globalSizeEnabled ? globalEntitySize : (a.marker_size || 32),
+    name: a.name,
+    location: a.location,
+    name_position: a.name_position,
+    name_visible: a.name_visible,
+    display_position: a.display_position,
+    display_visible: a.display_visible,
+    entity_name: a.entity_name,
+    links_to: a.links_to || "",
+    nationality: a.nationality || "",
+    marker: undefined,
+    name_marker: undefined,
+    badge_marker: undefined,
+    a_high: 0, a_medium: 0, a_low: 0, a_info: 0,
+    rules: createDefaultRules(),
+    related_icons: []
+  };
+}
+
+
+async function updateEntitiesWithBulkAlerts(entities, dates) {
+  try {
+    const response = await fetchAllAlertsBulk(dates);
+    if (response && response.status === "success") {
+      const allAlerts = response.data;
+
+      entities.forEach(obj => {
+        const entityKey = normalizeMacroEntityKey(obj.entity_name);
+        const entityAlerts = allAlerts[entityKey] || allAlerts[obj.entity_name] || [];
+        updateEntityDataAndGraphics(obj, entityAlerts, true);
+      });
+    }
+  } catch (e) {
+    console.error("Bulk load during upload failed", e);
+    entities.forEach(obj => updateEntityDataAndGraphics(obj, [], true));
   }
+}
+
+
+function fitMapToEntitiesAndSave() {
+  if (mapEntities.length === 0) return;
+
+  const points = mapEntities.map(e => [e.lat, e.lng]);
+  const bounds = L.latLngBounds(points);
+  map.fitBounds(bounds, { padding: [50, 50] });
+
+  defaultView = {
+    center: [map.getCenter().lat, map.getCenter().lng],
+    zoom: map.getZoom()
+  };
+  saveCurrentMapState();
+}
+
+
+// Add: entities with the same EntityName and coordinates are replaced, the others are added (renumbered when their Number is taken).
+async function addAssetsToMap(assets, ignoredColumns) {
+  const plan = planAddAssets(mapEntities, assets);
+  const dates = await getMacroDates();
+  if (!dates) {
+    showUsecaseMessage("Nothing was added: the time range of the alerts could not be read.");
+    return;
+  }
+
+  plan.replacements.forEach(({ existing }) => deleteMarkerFromMap(existing));
+
+  const newEntities = [...plan.replacements.map(({ incoming }) => incoming), ...plan.additions].map(createMapEntityFromAsset);
+  mapEntities.push(...newEntities);
+
+  await updateEntitiesWithBulkAlerts(newEntities, dates);
+  await fetchAllSvgPlansBulk();
+
+  drawInfrastructureLinks();
+  updateBadgesVisibility();
+  updateRelatedIconsVisibility();
+  fitMapToEntitiesAndSave();
+
+  showUsecaseMessage(buildAddResultMessage(plan, ignoredColumns));
 }
 
 
@@ -1270,7 +1298,7 @@ function openRulesModal(entity, shouldPersistState = true) {
   renderRulesGrid(container, entity);
   centerModal($("#rules-modal"));
   if (shouldPersistState) {
-    saveModalSessionState('rules-modal', entity.id);
+    saveModalSessionState('rules-modal', entity.id, 'open');
   }
 }
 
@@ -1868,25 +1896,36 @@ function openSettingsModal(shouldPersistState = true) {
   $("#source-min-zoom-input").val(sourceMinZoom);
   fillAreaSettingsForm();
   if (shouldPersistState) {
-    saveModalSessionState('settings-modal');
+    saveModalSessionState('settings-modal', null, 'open');
   }
 }
 
 function closeSettingsModal() {
   $('#settings-modal').css('display', 'none');
   $('#modal-mask').css('display', 'none');
-  clearModalSessionState();
+  clearModalSessionState('close-settings');
 }
 
 var iconsOriginFilter = 'all';
+// Type chips are not exclusive: a type switched off hides the icons that only have that type.
+var iconsTypeFilter = { entity: true, target: true, source: true };
 
 function applyIconsFilter() {
-  $('.icon-chip').each(function () {
+  $('.icon-chip[data-filter]').each(function () {
     $(this).toggleClass('icon-chip-active', $(this).data('filter') === iconsOriginFilter);
   });
+  $('.icon-chip[data-type-filter]').each(function () {
+    $(this).toggleClass('icon-chip-active', iconsTypeFilter[$(this).data('type-filter')]);
+  });
+
+  const noTypeSelected = !Object.values(iconsTypeFilter).some(Boolean);
+  $('#icons-no-type').toggle(noTypeSelected);
+
   $('#icons-grid .icon-tile').each(function () {
-    const isVisible = iconsOriginFilter === 'all' || $(this).data('origin') === iconsOriginFilter;
-    $(this).toggle(isVisible);
+    const matchesOrigin = iconsOriginFilter === 'all' || $(this).data('origin') === iconsOriginFilter;
+    // Icons that failed to load have no type: they stay visible so they can be fixed.
+    const matchesType = $(this).data('broken') === true || String($(this).attr('data-types') || '').split(' ').some(type => iconsTypeFilter[type]);
+    $(this).toggle(matchesOrigin && matchesType);
   });
 }
 
@@ -1933,11 +1972,12 @@ function renderIconsGrid() {
     const name = $('<div class="icon-tile-name"></div>').text(icon.class_name);
     const badges = $('<div class="icon-tile-badges"></div>');
     badges.append($('<span class="icon-badge"></span>').text(isCustom ? 'Custom' : 'Default').toggleClass('icon-badge-custom', isCustom));
-    (bindingTypes.length ? bindingTypes : ['generic']).forEach(bindingType => {
+    const tileTypes = bindingTypes.length ? bindingTypes : [ENTITY_TYPE];
+    tileTypes.forEach(bindingType => {
       badges.append($('<span class="icon-badge"></span>').text(bindingType.charAt(0).toUpperCase() + bindingType.slice(1)));
     });
 
-    const tile = $('<div class="icon-tile"></div>').attr({ 'data-origin': isCustom ? 'custom' : 'default', 'data-name': icon.class_name }).append(preview, name, badges);
+    const tile = $('<div class="icon-tile"></div>').attr({ 'data-origin': isCustom ? 'custom' : 'default', 'data-name': icon.class_name, 'data-types': tileTypes.join(' ') }).append(preview, name, badges);
     if (iconBindings.length) tile.attr('title', iconBindings.map(binding => binding.type + ': ' + binding.value).join('\n'));
     grid.append(tile);
   });
@@ -1945,8 +1985,14 @@ function renderIconsGrid() {
   updateIconResetButtons();
 }
 
-$(document).off('click.iconFilter').on('click.iconFilter', '.icon-chip', function () {
+$(document).off('click.iconFilter').on('click.iconFilter', '.icon-chip[data-filter]', function () {
   iconsOriginFilter = $(this).data('filter');
+  applyIconsFilter();
+});
+
+$(document).off('click.iconTypeFilter').on('click.iconTypeFilter', '.icon-chip[data-type-filter]', function () {
+  const iconType = $(this).data('type-filter');
+  iconsTypeFilter[iconType] = !iconsTypeFilter[iconType];
   applyIconsFilter();
 });
 
@@ -1972,7 +2018,7 @@ function openIconsModal(shouldPersistState = true) {
   $("#alert-display-size-input").val(alertDisplaySize);
   $("#name-display-size-input").val(nameDisplaySize);
   if (shouldPersistState) {
-    saveModalSessionState('icons-modal');
+    saveModalSessionState('icons-modal', null, 'open');
   }
 }
 
@@ -1980,7 +2026,7 @@ function closeIconsModal() {
   showIconsView('library');
   $('#icons-modal').css('display', 'none');
   $('#modal-mask').css('display', 'none');
-  clearModalSessionState();
+  clearModalSessionState('close-icons');
 }
 
 function showIconsView(view, mode = 'upload') {
@@ -2112,7 +2158,7 @@ var ICON_BULK_VALIDATION_DELAY_MS = 400;
 var ICON_BULK_NOTE_DEFAULT = 'Category is only active for Source and Target.';
 var ICON_BULK_NOTE_BLOCKED = 'Fix or remove the rows marked in red to enable Confirm.';
 var ICON_BULK_NOTE_DONE = 'The library is reloaded once the upload is finished.';
-var ICON_BULK_TYPES = [['generic', 'Generic'], ['target', 'Target'], ['source', 'Source']];
+var ICON_BULK_TYPES = [['entity', 'Entity'], ['target', 'Target'], ['source', 'Source']];
 var bulkRows = [];
 var bulkLimitNote = '';
 var bulkIsSending = false;
@@ -2125,7 +2171,7 @@ function deriveIconNameFromFile(fileName) {
 // Files that cannot be used get an error row that can only be removed.
 async function createBulkRow(file) {
   const row = {
-    name: deriveIconNameFromFile(file.name), type: GENERIC_TYPE, category: '', svgText: '', error: '',
+    name: deriveIconNameFromFile(file.name), type: ENTITY_TYPE, category: '', svgText: '', error: '',
     validation: null, validationId: 0, validationTimer: null, overwrite: false,
     saved: false, savedMessage: '', saveError: ''
   };
@@ -2151,7 +2197,7 @@ function getBulkRowConflicts(row) {
   const rowsWithSameName = normalizedName ? otherRows.filter(otherRow => otherRow.name.trim().toLowerCase() === normalizedName) : [];
   if (rowsWithSameName.length) conflicts.push('Same name as ' + describeRows(rowsWithSameName) + '. Rename one of them.');
 
-  if (row.type !== GENERIC_TYPE && row.category) {
+  if (row.type !== ENTITY_TYPE && row.category) {
     const rowsWithSameCategory = otherRows.filter(otherRow => otherRow.type === row.type && otherRow.category === row.category);
     if (rowsWithSameCategory.length) conflicts.push('Same Type and Category as ' + describeRows(rowsWithSameCategory) + '.');
   }
@@ -2160,7 +2206,7 @@ function getBulkRowConflicts(row) {
 
 // Icon that currently owns the category chosen by the row, if it is not the row's own icon.
 function getReplacedAssociationIcon(row) {
-  if (row.type === GENERIC_TYPE || !row.category) return '';
+  if (row.type === ENTITY_TYPE || !row.category) return '';
   const boundIcon = iconBindingIndex[row.type + '|' + row.category.toLowerCase()];
   return boundIcon && boundIcon !== row.name.trim() ? boundIcon : '';
 }
@@ -2355,7 +2401,7 @@ function resetBulkRowFailure(row) {
 }
 
 function describeSavedBulkRow(row, hadBindings, replacedIcon) {
-  if (row.type !== GENERIC_TYPE) {
+  if (row.type !== ENTITY_TYPE) {
     return 'Saved and associated with ' + row.category + '.' + (replacedIcon ? ' The association of ' + replacedIcon + ' was replaced.' : '');
   }
   return hadBindings ? 'Saved. Its previous associations were removed.' : 'Saved.';
@@ -2380,14 +2426,14 @@ async function confirmBulkUpload() {
       const hadBindings = iconBindingsData.bindings.some(binding => binding.icon === iconName);
       const replacedIcon = getReplacedAssociationIcon(row);
       try {
-        const response = await requestIconSave(iconName, row.svgText, row.overwrite, row.type, row.type === GENERIC_TYPE ? '' : row.category);
+        const response = await requestIconSave(iconName, row.svgText, row.overwrite, row.type, row.type === ENTITY_TYPE ? '' : row.category);
         if (response.status === 'success') {
           row.saved = true;
           row.saveError = '';
           row.savedMessage = describeSavedBulkRow(row, hadBindings, replacedIcon);
           savedCount += 1;
           if (row.validation.exists) overwrittenNames.push(iconName);
-          if (row.type !== GENERIC_TYPE || hadBindings) bindingsChanged = true;
+          if (row.type !== ENTITY_TYPE || hadBindings) bindingsChanged = true;
         } else {
           row.saveError = response.message || 'The server could not save the icon.';
         }
@@ -2458,7 +2504,7 @@ function openIconEditForm(icon, rejectionReason = '') {
   $('#icon-name-input').val(icon.class_name);
   $('#icon-svg-textarea').val(icon.html);
   const iconBinding = iconBindingsData.bindings.find(binding => binding.icon === icon.class_name);
-  $('#icon-type-select').val(iconBinding ? iconBinding.type : GENERIC_TYPE);
+  $('#icon-type-select').val(iconBinding ? iconBinding.type : ENTITY_TYPE);
   updateIconClassField(iconBinding ? iconBinding.value : '');
   showIconsView('form', 'edit');
   $('#icons-modal').attr('data-icon-origin', icon.origin);
@@ -2563,15 +2609,15 @@ $(document).off('.iconActions')
     if (clickedIcon) openIconEditForm(clickedIcon);
   });
 
-var GENERIC_TYPE = 'generic';
+var ENTITY_TYPE = 'entity';
 
-// The Generic type has no category: saving with it removes the icon's associations.
+// The Entity type has no category: saving with it removes the icon's associations.
 function updateIconClassField(selectedValue = '') {
   const iconType = $('#icon-type-select').val();
   const classSelect = $('#icon-class-select').empty();
   (iconBindingsData.vocabularies[iconType] || []).forEach(category => classSelect.append($('<option></option>').val(category).text(category)));
   if (selectedValue) classSelect.val(selectedValue);
-  $('#icon-class-field').toggle(iconType !== GENERIC_TYPE);
+  $('#icon-class-field').toggle(iconType !== ENTITY_TYPE);
   updateAssociationWarning();
 }
 
@@ -2586,7 +2632,7 @@ function updateAssociationWarning() {
 function clearIconForm() {
   $('#icon-name-input, #icon-svg-textarea').val('');
   $('#icon-file-name').text('');
-  $('#icon-type-select').val(GENERIC_TYPE);
+  $('#icon-type-select').val(ENTITY_TYPE);
   updateIconClassField();
   resetIconValidation();
 }
@@ -2595,7 +2641,7 @@ async function saveIconForm() {
   try {
     const iconName = $('#icon-name-input').val().trim();
     const bindingType = $('#icon-type-select').val();
-    const bindingValue = bindingType === GENERIC_TYPE ? '' : $('#icon-class-select').val();
+    const bindingValue = bindingType === ENTITY_TYPE ? '' : $('#icon-class-select').val();
     const hadBindings = iconBindingsData.bindings.some(binding => binding.icon === iconName);
     const response = await requestIconSave(iconName, $('#icon-svg-textarea').val(), validatedIcon.exists === 'custom', bindingType, bindingValue);
     if (response.status !== 'success') {
@@ -2604,7 +2650,7 @@ async function saveIconForm() {
       renderIconValidation({ level: 'error', messages: [response.message], svg: null });
       return;
     }
-    const bindingsChanged = bindingType !== GENERIC_TYPE || hadBindings;
+    const bindingsChanged = bindingType !== ENTITY_TYPE || hadBindings;
     if (bindingsChanged) await loadIconBindings();
     await reloadIconCatalog();
     if (validatedIcon.exists) refreshMarkersUsingIcons([iconName]);
@@ -2652,7 +2698,7 @@ async function applyGlobalSettings() {
   $("#zoom-scale-step-input").val(newZoomScaleStep);
   $("#target-min-zoom-input").val(newTargetMinZoom);
   $("#source-min-zoom-input").val(newSourceMinZoom);
-  saveModalSessionState('settings-modal');
+  saveModalSessionState('settings-modal', null, 'apply-settings');
 
   const limitChanged = newLimit !== past_positions_limit;
   const visibilityChanged = (newNamesVisible !== allNamesVisible) ||
@@ -2754,7 +2800,7 @@ function openResourcesModal(shouldPersistState = true) {
   centerModal($("#resources-modal"));
   $('#modal-mask').css('display', 'flex');
   if (shouldPersistState) {
-    saveModalSessionState('resources-modal');
+    saveModalSessionState('resources-modal', null, 'open');
   }
 }
 
@@ -2762,7 +2808,7 @@ function openResourcesModal(shouldPersistState = true) {
 function closeResourcesModal() {
   $('#resources-modal').css('display', 'none');
   $('#modal-mask').css('display', 'none');
-  clearModalSessionState();
+  clearModalSessionState('close-resources');
 }
 
 // Emergency services request - proof of concept, static only
@@ -3007,7 +3053,12 @@ function getMacroAlertsHtmlForTooltip(entity) {
 }
 
 
-function saveModalSessionState(modalId, entityId = null) {
+function saveModalSessionState(modalId, entityId = null, source = "unknown") {
+  const modalElement = document.getElementById(modalId);
+  const isVisible = !!modalElement && $(modalElement).css('display') !== 'none';
+  // A late blur or change after the modal was closed must not bring its state back.
+  if (!isVisible) return;
+
   const modalData = collectModalFormState(modalId);
   const state = {
     openModal: modalId,
@@ -3018,7 +3069,7 @@ function saveModalSessionState(modalId, entityId = null) {
 }
 
 
-function clearModalSessionState() {
+function clearModalSessionState(source = "unknown") {
   removeUserLocal('map_modal_state');
 }
 
@@ -3084,7 +3135,7 @@ function bindModalSessionAutoSave() {
     if (!modalId) return;
 
     const persistedEntityId = modalId === "rules-modal" ? (window.selectedEntityId ?? null) : null;
-    saveModalSessionState(modalId, persistedEntityId);
+    saveModalSessionState(modalId, persistedEntityId, 'change');
   });
 
   $(document).on("blur", ".crud-modal input:not([type='checkbox']):not([type='radio']):not([type='file']), .crud-modal textarea", function () {
@@ -3094,7 +3145,7 @@ function bindModalSessionAutoSave() {
     if (!modalId) return;
 
     const persistedEntityId = modalId === "rules-modal" ? (window.selectedEntityId ?? null) : null;
-    saveModalSessionState(modalId, persistedEntityId);
+    saveModalSessionState(modalId, persistedEntityId, 'blur');
   });
 }
 
@@ -3129,7 +3180,7 @@ async function restoreModalState() {
     }
   } catch (e) {
     console.error("Error while restoring modal session state", e);
-    clearModalSessionState();
+    clearModalSessionState("restore-error");
   } finally {
     isRestoringModalState = false;
   }
