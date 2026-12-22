@@ -4,7 +4,6 @@
 
 const RELATED_ICON_DEFAULTS = {
   drone: {
-    iconType: "Drone",
     color: "#000000",
     historyColor: "#888888",
     size: 24,
@@ -17,7 +16,6 @@ const RELATED_ICON_DEFAULTS = {
     }
   },
   target: {
-    iconType: "Taxi",
     color: "#000000",
     historyColor: "#888888",
     size: 24,
@@ -32,37 +30,6 @@ const RELATED_ICON_DEFAULTS = {
 };
 
 
-function addRelatedMarkerForEntity(entity, relType, lat, lng, options = {}) {
-  if (!entity) return null;
-  if (!Array.isArray(entity.related_icons)) entity.related_icons = [];
-
-  if (hasRelatedAt(entity, relType, lat, lng)) return null;
-
-  const cfg = getRelatedIconConfig(relType, options);
-  if (!cfg) return null;
-
-  const icon = assignIconFixedColor(cfg.iconType, cfg.size, cfg.color);
-
-  const marker = L.marker([lat, lng], {
-    icon,
-    interactive: false
-  }).addTo(map);
-
-  marker.setOpacity(map.getZoom() >= cfg.minZoomVisible ? 1 : 0);
-
-  const rel = {
-    relId: generateId(),
-    relType,
-    lat,
-    lng,
-    marker
-  };
-
-  entity.related_icons.push(rel);
-  return rel;
-}
-
-
 function getRelatedIconConfig(relType, overrides = {}) {
   const t = (relType || "").toLowerCase();
 
@@ -70,7 +37,6 @@ function getRelatedIconConfig(relType, overrides = {}) {
     case "drone": {
       const base = RELATED_ICON_DEFAULTS.drone;
       return {
-        iconType: base.iconType,
         color: base.color,
         historyColor: base.historyColor,
         size: base.size,
@@ -82,7 +48,6 @@ function getRelatedIconConfig(relType, overrides = {}) {
     case "target": {
       const base = RELATED_ICON_DEFAULTS.target;
       return {
-        iconType: base.iconType,
         color: base.color,
         historyColor: base.historyColor,
         size: base.size,
@@ -235,16 +200,6 @@ function removeAllRelatedIcons(entity) {
 }
 
 
-function hasRelatedAt(entity, relType, lat, lng, eps = 1e-6) {
-  const arr = entity.related_icons || [];
-  return arr.some(x =>
-    (x.relType || "").toLowerCase() === (relType || "").toLowerCase() &&
-    Math.abs(x.lat - lat) <= eps &&
-    Math.abs(x.lng - lng) <= eps
-  );
-}
-
-
 function assignIconFixedColor(iconType, size, fillColor) {
   const found = dbIcons.find(x => x.class_name === iconType);
   const finalSize = Number(size) || 22;
@@ -252,7 +207,7 @@ function assignIconFixedColor(iconType, size, fillColor) {
   if (found) {
     return L.divIcon({
       className: `map-icon ${iconType}-fixed`,
-      html: `<div class="icon-colour" style="color:${fillColor}; fill:${fillColor};">${found.html}</div>`,
+      html: `<div class="icon-colour icon-outlined" style="color:${fillColor}; fill:${fillColor};">${found.html}</div>`,
       iconSize: [finalSize, finalSize],
       iconAnchor: [finalSize / 2, finalSize / 2],
     });
@@ -273,7 +228,7 @@ function refreshRelatedMarkersUsingIcons(iconNames) {
 
   relatedMarkers.filter(rel => iconNames.includes(rel.iconType)).forEach(rel => {
     const cfg = getRelatedIconConfig(rel.relType);
-    const color = rel.isLatest ? cfg.color : (cfg.historyColor || "#888888");
+    const color = resolveRelatedMarkerColor(cfg, rel.isLatest, rel.priority);
     rel.marker.setIcon(assignIconFixedColor(rel.iconType, cfg.size, color));
     rel.marker.setOpacity(rel.baseOpacity ?? 1);
     if (rel.marker.getElement()) rel.marker.getElement().style.opacity = rel.baseOpacity ?? 1;
@@ -329,6 +284,7 @@ function extractLatestDronesFromAlerts(rows) {
         lng: element.point.lng,
         timeMs,
         start_time: startTime,
+        priority: r[1],
         iconType: element.iconType,
         elementNumber: element.number,
         elementCount: element.count
@@ -374,6 +330,7 @@ function extractLatestTargetsFromAlerts(rows) {
         lng: element.point.lng,
         timeMs,
         start_time: startTime,
+        priority: r[1],
         iconType: element.iconType,
         elementNumber: element.number,
         elementCount: element.count
@@ -421,13 +378,13 @@ function upsertRelatedMarkerForEntity(entity, relType, sourceId, lat, lng, data,
   if (!cfg) return null;
 
   const existing = findRelatedByKey(entity, relType, relKey);
-  const markerIconType = data.iconType || cfg.iconType;
+  const markerIconType = data.iconType;
 
   if (!existing) {
     const isLatest = data.isLatest;
 
     const finalOpacity = isLatest ? 1.0 : (cfg.historyOpacity || 0.2);
-    const finalColor = isLatest ? cfg.color : (cfg.historyColor || "#888888");
+    const finalColor = resolveRelatedMarkerColor(cfg, isLatest, data.priority);
 
     const icon = assignIconFixedColor(markerIconType, cfg.size, finalColor);
 
@@ -476,6 +433,7 @@ function upsertRelatedMarkerForEntity(entity, relType, sourceId, lat, lng, data,
       baseOpacity: finalOpacity,
       isLatest: isLatest,
       iconType: markerIconType,
+      priority: data.priority,
       marker
     };
 
@@ -486,12 +444,13 @@ function upsertRelatedMarkerForEntity(entity, relType, sourceId, lat, lng, data,
     existing.isLatest = data.isLatest;
 
     // If the "latest" status changed, update the visual appearance of the marker.
-    const iconChanged = existing.iconType !== markerIconType;
+    const iconChanged = existing.iconType !== markerIconType || existing.priority !== data.priority;
     existing.iconType = markerIconType;
+    existing.priority = data.priority;
 
     if (wasLatest !== data.isLatest || iconChanged) {
       const finalOpacity = data.isLatest ? 1.0 : (cfg.historyOpacity || 0.2);
-      const finalColor = data.isLatest ? cfg.color : (cfg.historyColor || "#888888");
+      const finalColor = resolveRelatedMarkerColor(cfg, data.isLatest, data.priority);
 
       existing.baseOpacity = finalOpacity;
 
@@ -521,13 +480,13 @@ function upsertIndependentTargetMarker(sourceId, lat, lng, data) {
   if (!cfg) return null;
 
   const existing = findIndependentTargetByKey(relKey);
-  const markerIconType = data.iconType || cfg.iconType;
+  const markerIconType = data.iconType;
 
   if (!existing) {
     const isLatest = data.isLatest;
 
     const finalOpacity = isLatest ? 1.0 : (cfg.historyOpacity || 0.2);
-    const finalColor = isLatest ? cfg.color : (cfg.historyColor || "#888888");
+    const finalColor = resolveRelatedMarkerColor(cfg, isLatest, data.priority);
 
     const icon = assignIconFixedColor(markerIconType, cfg.size, finalColor);
 
@@ -561,6 +520,7 @@ function upsertIndependentTargetMarker(sourceId, lat, lng, data) {
       baseOpacity: finalOpacity,
       isLatest: isLatest,
       iconType: markerIconType,
+      priority: data.priority,
       marker
     };
 
@@ -570,12 +530,13 @@ function upsertIndependentTargetMarker(sourceId, lat, lng, data) {
     const wasLatest = existing.isLatest;
     existing.isLatest = data.isLatest;
 
-    const iconChanged = existing.iconType !== markerIconType;
+    const iconChanged = existing.iconType !== markerIconType || existing.priority !== data.priority;
     existing.iconType = markerIconType;
+    existing.priority = data.priority;
 
     if (wasLatest !== data.isLatest || iconChanged) {
       const finalOpacity = data.isLatest ? 1.0 : (cfg.historyOpacity || 0.2);
-      const finalColor = data.isLatest ? cfg.color : (cfg.historyColor || "#888888");
+      const finalColor = resolveRelatedMarkerColor(cfg, data.isLatest, data.priority);
 
       existing.baseOpacity = finalOpacity;
 

@@ -1,6 +1,8 @@
 "use strict";
 
 const SYSTEM_DEFAULT = { center: [47, 10], zoom: 5 };
+// Zoom of "Center and zoom map on entity": about 1-2 km of terrain across the map.
+const ENTITY_FOCUS_ZOOM = 16;
 const DEFAULT_LINK_COLOR = "#34495e";
 const DEFAULT_LINK_WEIGHT = 5;
 const MIN_LINK_WEIGHT = 1;
@@ -149,8 +151,10 @@ async function initializeMap() {
   removeAllIndependentTargets();
 
   mapLayer = createMapLayer(currentMapLayerKey).addTo(map);
+  L.control.scale({ position: "bottomleft", metric: true, imperial: true }).addTo(map);
   applyIconZoomScale();
   createAlertAreasPane();
+  initPolygonDrawing();
   await loadAreaColors();
 
   map.on("zoomend", applyIconZoomScale);
@@ -175,6 +179,7 @@ async function initializeMap() {
 
   $("#view-config-edit-mode").off("change").on("change", function () {
     $(".map-controls .controls-button").toggle($(this).prop("checked"));
+    if (!$(this).prop("checked")) stopPolygonDrawing();
   }).change();
 
   // The cross in the header does the same as the Close (or Cancel) button of the modal.
@@ -228,69 +233,6 @@ async function initializeMap() {
     }
   });
 
-  $("#download-sample-csv").off("click").on("click", function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    e.stopImmediatePropagation();
-
-    $.ajax({
-      url: "/macro_map/download_sample",
-      method: "POST",
-      dataType: "json",
-      data: { format: "csv" }
-    }).done(function (res) {
-      if (!res || res.status !== "success") { console.error("Download failed"); return; }
-      downloadBase64File(res.filename, res.content_type, res.data_base64);
-    }).fail(function (xhr) {
-      console.error(xhr.status, xhr.responseText);
-      console.error("Download failed");
-    });
-
-    return false;
-  });
-
-  $("#download-sample-xlsx").off("click").on("click", function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    e.stopImmediatePropagation();
-
-    $.ajax({
-      url: "/macro_map/download_sample",
-      method: "POST",
-      dataType: "json",
-      data: { format: "xlsx" }
-    }).done(function (res) {
-      if (!res || res.status !== "success") { console.error("Download failed"); return; }
-      downloadBase64File(res.filename, res.content_type, res.data_base64);
-    }).fail(function (xhr) {
-      console.error(xhr.status, xhr.responseText);
-      console.error("Download failed");
-    });
-
-    return false;
-  });
-
-  $("#download-guide").off("click").on("click", function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    e.stopImmediatePropagation();
-
-    $.ajax({
-      url: "/macro_map/download_guide",
-      method: "POST",
-      dataType: "json",
-      data: {}
-    }).done(function (res) {
-      if (!res || res.status !== "success") { console.error("Download failed"); return; }
-      downloadBase64File(res.filename, res.content_type, res.data_base64);
-    }).fail(function (xhr) {
-      console.error(xhr.status, xhr.responseText);
-      console.error("Download failed");
-    });
-
-    return false;
-  });
-
   $("#select-csv-button").off("click").on("click", function () {
     $("#csv-file-input").val("");
     $("#csv-file-input").click();
@@ -312,6 +254,7 @@ async function initializeMap() {
   $("#add-usecase-button").off("click").on("click", addSelectedUsecaseToMap);
   $("#replace-usecase-button").off("click").on("click", replaceMapWithSelectedUsecase);
   $("#delete-usecase-button").off("click").on("click", deleteSelectedUsecase);
+  $("#download-usecase-button").off("click").on("click", downloadSelectedUsecase);
 
   $("#csv-file-input").off("change").on("change", function (event) {
     const file = event.target.files && event.target.files[0];
@@ -453,12 +396,9 @@ async function initializeMap() {
   
   // Update navigation function to accept planName
   window.navigate_to_micro_map = function(assetRef, refType, planName) {
-      console.log(planName)
       const safeAssetRef = String(assetRef || "").trim();
       const safeRefType = String(refType || "entity_name").trim() || "entity_name";
       const safePlanName = String(planName || "").trim();
-
-      console.log(safePlanName);
 
       // Set navigation context and redirect
       $.ajax({
@@ -492,11 +432,6 @@ function openUploadModal(shouldPersistState = true) {
   if (shouldPersistState) {
     saveModalSessionState('upload-modal', null, 'open');
   }
-}
-
-
-function fadeIn() {
-  $('#wrapper').removeClass('hidden').addClass('visible');
 }
 
 
@@ -901,18 +836,6 @@ function applyNameVisibility(obj, currentZoom = null) {
 }
 
 
-function downloadBase64File(filename, contentType, base64Data) {
-  const binary = atob(base64Data);
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
-
-  const blob = new Blob([bytes], { type: contentType || "application/octet-stream" });
-
-  saveAs(blob, filename || "download");
-}
-
-
 // Presets (files of the plugin, never deleted) and the use cases of the user share one list.
 var usecaseEntries = [];
 
@@ -937,6 +860,7 @@ function updateUsecaseButtons() {
   $("#add-usecase-button").prop("disabled", !selectedUsecase);
   $("#replace-usecase-button").prop("disabled", !selectedUsecase);
   $("#delete-usecase-button").prop("disabled", !selectedUsecase || selectedUsecase.origin !== "user");
+  $("#download-usecase-button").prop("disabled", !selectedUsecase);
 }
 
 
@@ -989,6 +913,17 @@ async function fetchUsecaseCsv(entry) {
   }
   showUsecaseMessage('The use case "' + entry.filename + '" could not be read.');
   return "";
+}
+
+
+// Download: saves the selected use case (preset or file of the user) as a CSV file; the BOM lets Excel read the accents.
+async function downloadSelectedUsecase() {
+  const selectedUsecase = getSelectedUsecase();
+  if (!selectedUsecase) return;
+
+  showUsecaseMessage("");
+  const csvText = await fetchUsecaseCsv(selectedUsecase);
+  if (csvText) saveAs(new Blob(["\uFEFF", csvText], { type: "text/csv;charset=utf-8" }), selectedUsecase.filename);
 }
 
 
@@ -1059,8 +994,12 @@ async function uploadCsvToMyUseCases(csvText, filename) {
   }
 
   showUploadMessage("");
-  if (usecaseEntries.some(entry => entry.filename.toLowerCase() === filename.toLowerCase())) {
-    showUploadMessage('A use case named "' + filename + '" already exists: rename the file, or delete the existing one first.');
+  const sameNameEntry = usecaseEntries.find(entry => entry.filename.toLowerCase() === filename.toLowerCase());
+  if (sameNameEntry && sameNameEntry.origin === "preset") {
+    showUploadMessage('"' + sameNameEntry.filename + '" is a built-in preset and cannot be replaced: rename the file.');
+    return;
+  }
+  if (sameNameEntry && !confirm('Are you sure you want to replace the existing "' + sameNameEntry.filename + '" file?')) {
     return;
   }
 
@@ -1069,7 +1008,7 @@ async function uploadCsvToMyUseCases(csvText, filename) {
       url: "/macro_map/upload_csv",
       method: "POST",
       dataType: "json",
-      data: { csv_content: csvText, filename: filename }
+      data: { csv_content: csvText, filename: filename, overwrite: Boolean(sameNameEntry) }
     });
 
     if (!res || res.status !== "success") {
@@ -1604,7 +1543,7 @@ function centerMapOnEntity(entity) {
 
 function centerAndZoomMapOnEntity(entity) {
   if (map && entity) {
-    map.setView([entity.lat, entity.lng], (map.getMaxZoom() - 2));
+    map.setView([entity.lat, entity.lng], ENTITY_FOCUS_ZOOM);
   }
 }
 
@@ -2308,15 +2247,27 @@ async function addBulkFiles(files) {
   for (const row of newRows) await validateBulkRow(row);
 }
 
+// Select2 (bundled with Prewikka) adds the search box; the menu opens inside the modal, above its mask.
+// Called again after the options change, it only refreshes what the menu shows.
+function makeSelectSearchable(selectElement, modalSelector) {
+  if (!$.fn.select2) return;
+  if (selectElement.hasClass('select2-hidden-accessible')) {
+    selectElement.trigger('change.select2');
+    return;
+  }
+  selectElement.select2({ dropdownParent: $(modalSelector), width: '100%', containerCssClass: 'searchable-select-container' });
+}
+
 function fillBulkCategorySelect(rowElement, row) {
   const categories = iconBindingsData.vocabularies[row.type] || [];
   const categorySelect = rowElement.find('.icon-bulk-category').empty();
   if (!categories.length) {
     categorySelect.append($('<option></option>').html('&mdash;')).prop('disabled', true);
-    return;
+  } else {
+    categories.forEach(category => categorySelect.append($('<option></option>').val(category).text(category)));
+    categorySelect.val(row.category).prop('disabled', Boolean(row.error || row.saved));
   }
-  categories.forEach(category => categorySelect.append($('<option></option>').val(category).text(category)));
-  categorySelect.val(row.category).prop('disabled', Boolean(row.error || row.saved));
+  makeSelectSearchable(categorySelect, '#icons-modal');
 }
 
 function buildBulkRow(row, index) {
@@ -2617,6 +2568,7 @@ function updateIconClassField(selectedValue = '') {
   const classSelect = $('#icon-class-select').empty();
   (iconBindingsData.vocabularies[iconType] || []).forEach(category => classSelect.append($('<option></option>').val(category).text(category)));
   if (selectedValue) classSelect.val(selectedValue);
+  makeSelectSearchable(classSelect, '#icons-modal');
   $('#icon-class-field').toggle(iconType !== ENTITY_TYPE);
   updateAssociationWarning();
 }
@@ -2788,27 +2740,6 @@ async function applyGlobalSettings() {
   updateRelatedIconsVisibility();
 
   saveCurrentMapState();
-}
-
-// Temporary addition for development only
-
-
-function openResourcesModal(shouldPersistState = true) {
-  initializeDraggableModals();
-  initializeResizableModals();
-  $("#resources-modal").css('display', 'flex');
-  centerModal($("#resources-modal"));
-  $('#modal-mask').css('display', 'flex');
-  if (shouldPersistState) {
-    saveModalSessionState('resources-modal', null, 'open');
-  }
-}
-
-
-function closeResourcesModal() {
-  $('#resources-modal').css('display', 'none');
-  $('#modal-mask').css('display', 'none');
-  clearModalSessionState('close-resources');
 }
 
 // Emergency services request - proof of concept, static only
@@ -3162,10 +3093,6 @@ async function restoreModalState() {
     if (mId === 'settings-modal') {
       openSettingsModal(false);
       applyModalFormState('settings-modal', state.modalData);
-    } 
-    else if (mId === 'resources-modal') {
-      openResourcesModal(false);
-      applyModalFormState('resources-modal', state.modalData);
     } 
     else if (mId === 'upload-modal') {
       openUploadModal(false);

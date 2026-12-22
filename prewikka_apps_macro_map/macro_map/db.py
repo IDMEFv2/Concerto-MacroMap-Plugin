@@ -4,37 +4,11 @@ import math
 import re
 
 from typing import Dict, List, Any, Optional
-from enum import Enum
 from prewikka import database, error
 
 
-class FieldGroup(Enum):
-    FreeText = "FreeText"
-    Coordinates = "Coordinates"
-    Directions = "Directions"
-    Integers = "Integers"
-    # Icon = "Icon"  # future development
-
 DIRECTIONS_ALLOWED = {"Up", "Down", "Left", "Right"}
 NAME_POSITIONS_ALLOWED = DIRECTIONS_ALLOWED | {"Center"}
-
-FIELD_GROUP_MAP = {
-    "Number": FieldGroup.Integers,
-
-    "Location": FieldGroup.FreeText,
-
-    "GeoLocation": FieldGroup.Coordinates,
-
-    "NamePos": FieldGroup.Directions,
-    "AlertPos": FieldGroup.Directions,
-
-    "IconSize": FieldGroup.Integers,
-    "NameZoom": FieldGroup.Integers,
-    "AlertZoom": FieldGroup.Integers,
-
-    # "Icon": FieldGroup.Icon,  # none for now
-}
-
 
 
 class MacroMapDatabase(database.DatabaseHelper):
@@ -280,19 +254,6 @@ class MacroMapDatabase(database.DatabaseHelper):
         if n < 0:
             return [f"- {field}: must be non-negative"]
         return []
-
-    def _as_float(self, value: Any) -> Optional[float]:
-        if value is None:
-            return None
-        if isinstance(value, (int, float)):
-            return float(value)
-        s = str(value).strip().replace(",", ".")
-        if s == "":
-            return None
-        try:
-            return float(s)
-        except ValueError:
-            return None
 
     def _as_int(self, value: Any) -> Optional[int]:
         if value is None:

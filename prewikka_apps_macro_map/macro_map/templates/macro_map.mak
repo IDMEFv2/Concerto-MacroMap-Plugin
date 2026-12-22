@@ -61,20 +61,17 @@
             d="M17.65 6.35A7.95 7.95 0 0012 4V1L7 6l5 5V7a5 5 0 11-5 5H5a7 7 0 107.75-6.95 7.05 7.05 0 014.9 1.9z" />
         </svg>
       </button>
+      <button type="button" id="draw-polygon" class="controls-button" title="Draw polygon" onclick="togglePolygonDrawing()">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linejoin="round">
+          <path d="M12 3l9 6.5-3.5 11h-11L3 9.5z" />
+        </svg>
+      </button>
       <button type="button" id="open-settings" class="controls-button" title="Global Settings"
         onclick="openSettingsModal()">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
           <path
             d="M24 14v-4c-1.619 0-2.906.267-3.705-1.476-.697-1.663.604-2.596 1.604-3.596l-2.829-2.828c-1.033 1.033-1.908 2.307-3.666 1.575-1.674-.686-1.404-2.334-1.404-3.675h-4c0 1.312.278 2.985-1.404 3.675-1.761.733-2.646-.553-3.667-1.574l-2.829 2.828c1.033 1.033 2.308 1.909 1.575 3.667-.348.849-1.176 1.404-2.094 1.404h-1.581v4c1.471 0 2.973-.281 3.704 1.475.698 1.661-.604 2.596-1.604 3.596l2.829 2.829c1-1 1.943-2.282 3.667-1.575 1.673.687 1.404 2.332 1.404 3.675h4c0-1.244-.276-2.967 1.475-3.704 1.645-.692 2.586.595 3.596 1.604l2.828-2.829c-1-1-2.301-1.933-1.604-3.595l.03-.072c.687-1.673 2.332-1.404 3.675-1.404zm-12 2c-2.209 0-4-1.791-4-4s1.791-4 4-4 4 1.791 4 4-1.791 4-4 4z" />
-        </svg>
-      </button>
-      <button type="button" id="open-resources" class="controls-button" title="Resources"
-        onclick="openResourcesModal()">
-        <svg clip-rule="evenodd" fill-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="2" width="24"
-          height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path
-            d="m12.002 2.005c5.518 0 9.998 4.48 9.998 9.997 0 5.518-4.48 9.998-9.998 9.998-5.517 0-9.997-4.48-9.997-9.998 0-5.517 4.48-9.997 9.997-9.997zm0 8c-.414 0-.75.336-.75.75v5.5c0 .414.336.75.75.75s.75-.336.75-.75v-5.5c0-.414-.336-.75-.75-.75zm-.002-3c-.552 0-1 .448-1 1s.448 1 1 1 1-.448 1-1-.448-1-1-1z"
-            fill-rule="nonzero" />
         </svg>
       </button>
     </div>
@@ -95,10 +92,11 @@
         <span class="bold">Use cases</span>
         <div class="flex flex-col gap-1 pl-1 pr-1">
           <select id="usecases-list" size="5" class="modal-input w-100" disabled></select>
-          <span id="usecases-empty" class="usecase-hint">No use cases yet. A valid CSV uploaded in Step 2 is saved here, with the name of the file.</span>
+          <span id="usecases-empty" class="usecase-hint">No use cases yet. A valid CSV uploaded below is saved here, with the name of the file.</span>
           <span class="usecase-hint">Add puts the entities of the selected use case on the map together with the ones already there (an entity with the same EntityName and coordinates is replaced). Replace shows only the selected use case. The presets cannot be deleted.</span>
           <div class="flex gap-1 justify-end">
             <button id="delete-usecase-button" class="btn btn-danger" type="button" disabled>Delete</button>
+            <button id="download-usecase-button" class="btn btn-primary" type="button" disabled>Download</button>
             <button id="add-usecase-button" class="btn btn-primary" type="button" disabled>Add</button>
             <button id="replace-usecase-button" class="btn btn-primary" type="button" disabled>Replace</button>
           </div>
@@ -107,19 +105,7 @@
       </div>
       <hr class="modal-hr">
       <div class="flex flex-col gap-1 wrap">
-        <span class="bold">Step 1 - Download a template</span>
-        <div class="flex gap-1 wrap pl-1 pr-1">
-          <button id="download-sample-csv" class="btn btn-primary" type="button">Download as csv</button>
-          <button id="download-sample-xlsx" class="btn btn-primary" type="button">Download as xlsx</button>
-        </div>
-        <div class="flex align-center gap-1/2 wrap pl-1 pr-1">
-          <span><span class="bold">(optional)</span> - Read the template usage guide:</span>
-          <button id="download-guide" class="btn btn-link pl-0 pr-0">Download</button>
-        </div>
-      </div>
-      <hr class="modal-hr">
-      <div class="flex flex-col gap-1 wrap">
-        <span class="bold">Step 2 - Upload your entities in CSV format</span>
+        <span class="bold">Upload your entities in CSV format</span>
         <div class="flex gap-1 pl-1 pr-1">
           <button id="select-csv-button" class="btn btn-primary" type="button">Select csv</button>
           <div class="flex w-100 align-stretch">
@@ -129,9 +115,10 @@
           </div>
           <button id="submit-csv-button" class="btn btn-primary" type="button">Upload</button>
         </div>
-        <span class="usecase-hint pl-1 pr-1">A valid file is saved in "Use cases" (a name already in the list is not accepted): select it in the list and press Add or Replace to show it on the map.</span>
+        <span class="usecase-hint pl-1 pr-1">A valid file is saved in "Use cases" (with the name of one of your files already in the list, you are asked whether to replace it): select it in the list and press Add or Replace to show it on the map.</span>
         <span id="upload-message" class="usecase-message pl-1 pr-1"></span>
         <div class="flex w-100 justify-end gap-1 pl-1 pr-1 align-center">
+          <a id="template-guide-link" class="btn btn-primary" href="https://github.com/IDMEFv2/Concerto-MacroMap-Plugin/blob/main/prewikka_apps_macro_map/macro_map/htdocs/samples/template_guide.md" target="_blank" rel="noopener noreferrer" title="Open the template usage guide on GitHub">Info</a>
           <button id="close-upload-button" class="btn btn-secondary" type="button">Close</button>
         </div>
       </div>
@@ -361,42 +348,9 @@
         </div>
       </div>
       <div class="flex justify-end gap-1 modal-actions-sticky">
-        <button id="close-settings-button" class="btn btn-secondary" type="button" onclick="closeSettingsModal()">Close</button>
         <button id="save-settings-button" class="btn btn-primary btn-settings" type="button"
           onclick="applyGlobalSettings()">Apply Settings</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Temporary addition for development only -->
-  <div id="resources-modal" class="crud-modal-border crud-modal" data-resizable="true">
-    <div class="custom-modal-header bg-primary ui-front" data-draggable="true">
-      <div class="flex justify-between">
-        <h3>Resources</h3>
-        <button type="button" class="modal-x-button" data-close-button="close-resources-button" title="Close" aria-label="Close">&times;</button>
-      </div>
-    </div>
-    <div class="custom-modal-body">
-      <ul>
-        <li>
-          <a href="https://concerto.central.safe4soc.cosypoc.fr/settings/my_account" target="_blank">
-            Concerto Central
-          </a>
-        </li>
-        <li>
-          <a href="https://vm1.safe4soc.cosypoc.fr/" target="_blank">
-            Concerto Central Console
-          </a>
-        </li>
-        <li>
-          <a href="https://temtsp.sharepoint.com/:x:/r/sites/Safe4Soc/_layouts/15/doc2.aspx?sourcedoc=%7BC840A627-4157-4F68-A0BB-20403E7D53A7%7D&file=S4S-MacroMapFeatures-1a.xlsx&action=default&mobileredirect=true"
-            target="_blank">
-            Map Specifications File
-          </a>
-        </li>
-      </ul>
-      <div class="flex justify-end modal-actions-sticky modal-actions-flush">
-        <button id="close-resources-button" class="btn btn-secondary" type="button" onclick="closeResourcesModal()">Close</button>
+        <button id="close-settings-button" class="btn btn-secondary" type="button" onclick="closeSettingsModal()">Close</button>
       </div>
     </div>
   </div>
@@ -657,6 +611,7 @@
       .script("macro_map/js/macro_map_api.js")
       .script("macro_map/js/macro_map_related_icons.js")
       .script("macro_map/js/macro_map_areas.js")
+      .script("macro_map/js/macro_map_draw.js")
       .script("macro_map/js/macro_map.js")
       .script("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js")
       .script("prewikka/js/moment.min.js")

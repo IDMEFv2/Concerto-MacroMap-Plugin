@@ -13,8 +13,8 @@ const DEFAULT_AREA_BORDER_WEIGHT = 2;
 const MIN_AREA_BORDER_WEIGHT = 0;
 const MAX_AREA_BORDER_WEIGHT = 50;
 const AREA_FILL_PATTERNS = [
-  ["solid", "Solid"], ["diagonal", "Diagonal lines"], ["cross", "Cross-hatch"], ["dots", "Dots"],
-  ["diagonal-opposite", "Diagonal lines (opposite)"], ["horizontal", "Horizontal lines"], ["vertical", "Vertical lines"], ["grid", "Grid"]
+  ["solid", "Solid"], ["diagonal", "Ascendant diagonal"], ["cross", "Cross-hatch"], ["dots", "Dots"],
+  ["diagonal-opposite", "Descendant diagonal"], ["horizontal", "Horizontal lines"], ["vertical", "Vertical lines"], ["grid", "Grid"]
 ];
 const AREA_BORDER_STYLES = [["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]];
 const AREA_SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -509,6 +509,7 @@ function renderAreaColorRows() {
   const usedCategories = new Set(areaColorRows.map(row => row.category).filter(Boolean));
   const list = $("#area-colors-list").empty();
   areaColorRows.forEach((row, index) => list.append(buildAreaColorRow(row, index, usedCategories)));
+  list.find(".area-category-select").toArray().forEach(selectElement => makeSelectSearchable($(selectElement), "#area-colors-modal"));
   body.attr("data-empty", areaColorRows.length ? "false" : "true").scrollTop(scrollPosition);
   updateAreaColorsSummary();
 }

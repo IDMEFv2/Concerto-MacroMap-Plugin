@@ -27,6 +27,21 @@ const DEFAULT_ICON_RULES = [
 ];
 
 
+const PRIORITY_ICON_COLORS = {
+  high: "#FE0000",
+  medium: "#f0ad4e",
+  low: "#5cb85c",
+  info: "#5bc0de"
+};
+
+
+// Latest position: colour of the alert priority (default colour if missing); history: grey.
+function resolveRelatedMarkerColor(config, isLatest, priority) {
+  if (!isLatest) return config.historyColor || "#888888";
+  return PRIORITY_ICON_COLORS[(priority ?? "").toString().trim().toLowerCase()] || config.color;
+}
+
+
 function generateId() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
     const r = Math.random() * 16 | 0;
@@ -530,4 +545,18 @@ function buildAddResultMessage(plan, ignoredColumns) {
     lines.push("Columns not recognised and ignored: " + ignoredColumns.join(", ") + ".");
   }
   return lines.join("\n");
+}
+
+
+const POLYGON_COORDINATE_DECIMALS = 6;
+
+// IDMEFv2 Target.Polygon: 'lat,lon' pairs separated by spaces, the first point repeated at the end.
+function formatPolygon(points) {
+  const pairs = points.map(point => point.lat.toFixed(POLYGON_COORDINATE_DECIMALS) + "," + point.lng.toFixed(POLYGON_COORDINATE_DECIMALS));
+  return pairs.concat(pairs[0]).join(" ");
+}
+
+
+function distanceInPixels(pointA, pointB) {
+  return Math.hypot(pointA.x - pointB.x, pointA.y - pointB.y);
 }

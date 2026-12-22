@@ -1,6 +1,4 @@
 import os
-import base64
-import mimetypes
 import pkg_resources
 
 from typing import Any
@@ -103,17 +101,17 @@ class PresetsViewMixin(object):
         return filename
 
 
-    def _usecase_name_exists(self, safe_name):
-        """True when a preset or a saved use case of the user already has this name (case ignored)."""
+    def _find_existing_name(self, folder, safe_name):
+        """Real name of the file of the folder with this name (case ignored), None if there is none."""
+        if not folder or not os.path.isdir(folder):
+            return None
         wanted_name = safe_name.lower()
-        for folder in (self._get_usecases_dir(), self._get_presets_dir()):
-            if folder and os.path.isdir(folder) and any(name.lower() == wanted_name for name in os.listdir(folder)):
-                return True
-        return False
+        return next((name for name in os.listdir(folder) if name.lower() == wanted_name), None)
 
 
-    def _save_usecase(self, filename, csv_content):
-        """Saves the use case in the user folder, never over an existing name. Returns (saved_name, skip_reason)."""
+    def _save_usecase(self, filename, csv_content, overwrite=False):
+        """Saves the use case in the user folder; a file of the user is replaced only with overwrite, a preset never.
+        Returns (saved_name, skip_reason)."""
         if self._get_user_storage_dir() is None:
             return None, "User not recognised"
 
@@ -121,8 +119,13 @@ class PresetsViewMixin(object):
         if safe_name is None:
             return None, "Invalid file name"
 
-        if self._usecase_name_exists(safe_name):
+        if self._find_existing_name(self._get_presets_dir(), safe_name):
+            return None, "A preset with this name already exists"
+
+        existing_name = self._find_existing_name(self._get_usecases_dir(), safe_name)
+        if existing_name and not overwrite:
             return None, "A use case with this name already exists"
+        safe_name = existing_name or safe_name
 
         target_path = os.path.join(self._get_usecases_dir(create=True), safe_name)
         temp_path = target_path + ".tmp"
@@ -181,54 +184,6 @@ class PresetsViewMixin(object):
         return {"status": "success", "filename": safe_name}
 
 
-    @view.route("/macro_map/download_sample", methods=["POST"])
-    def download_sample(self):
-        fmt = env.request.parameters.get("format")
-        if fmt not in ("csv", "xlsx"):
-            raise error.PrewikkaUserError(_("Operation refused"), message=_("Invalid format"))
-
-        filename = f"sample.{fmt}"
-        samples_dir = pkg_resources.resource_filename(__name__, "htdocs/samples")
-        file_path = os.path.join(samples_dir, filename)
-
-        if not os.path.isfile(file_path):
-            raise error.PrewikkaUserError(_("Operation refused"), message=_("File not found"))
-
-        ctype, _ = mimetypes.guess_type(file_path)
-        if not ctype:
-            ctype = "application/octet-stream"
-
-        with open(file_path, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode("ascii")
-
-        return {
-            "status": "success",
-            "filename": filename,
-            "content_type": ctype,
-            "data_base64": b64
-        }
-
-
-    @view.route("/macro_map/download_guide", methods=["POST"])
-    def download_guide(self):
-        filename = "template_guide.md"
-        samples_dir = pkg_resources.resource_filename(__name__, "htdocs/samples")
-        file_path = os.path.join(samples_dir, filename)
-
-        if not os.path.isfile(file_path):
-            raise error.PrewikkaUserError(_("Operation refused"), message=_("File not found"))
-
-        with open(file_path, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode("ascii")
-
-        return {
-            "status": "success",
-            "filename": filename,
-            "content_type": "application/octet-stream",
-            "data_base64": b64
-        }
-
-
     @view.route("/macro_map/upload_csv", methods=["POST"])
     def upload_csv(self):
         csv_content = env.request.parameters.get("csv_content")
@@ -244,7 +199,8 @@ class PresetsViewMixin(object):
         filename = env.request.parameters.get("filename")
         saved_name, skip_reason = (None, None)
         if filename:
-            saved_name, skip_reason = self._save_usecase(filename, csv_content)
+            overwrite = env.request.parameters.get("overwrite") == "true"
+            saved_name, skip_reason = self._save_usecase(filename, csv_content, overwrite)
         result["usecase_saved_as"] = saved_name
         result["usecase_not_saved_reason"] = skip_reason
         return result

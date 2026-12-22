@@ -1,9 +1,5 @@
-import re
-import ipaddress
-import xml.etree.ElementTree as ET
 import pkg_resources
 
-from dataclasses import dataclass
 from prewikka import template, view, mainmenu
 
 from .db import MacroMapDatabase

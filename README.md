@@ -10,11 +10,14 @@ This plugin provides a geospatial visualization layer for IDMEFv2 alerts within 
 - **Name Labels**: Each entity can display a name label, independently positioned relative to the marker. Label placement adapts to icon size to keep alignment consistent.
 - **Tooltips**: Hovering over entities displays a rich tooltip showing the entity **Name**, **Location**, its **coordinates** (and altitude, when the CSV gives it), and a summary of active alert counts by severity, including nationality information through the related flag indicator when available.
 - **Flag Badges**: Entities with a `Nationality` code display a country/organisation flag badge overlaid on the marker icon.
+- **Scale**: a scale bar at the bottom left of the map shows the real distance in metres/kilometres and in feet/miles; it follows the zoom.
+- **Searchable category menus**: the category menus of Areas Configuration and Icons Management (single icon and multiple upload) have a search box (Select2, already bundled with Prewikka): typing part of a name filters the list.
+- **Polygon drawing**: the **Draw polygon** button (last but one of the map controls) turns the drawing mode on and off. In the mode, each click puts a point (with a line between the points and a dashed guide line to the cursor); a click near the first point (at least 3 points) closes the polygon and copies its coordinates to the clipboard in the IDMEFv2 `Target.Polygon` format (`lat,lon` pairs separated by spaces, 6 decimals, the first point repeated at the end), ready to be pasted in the Validator. The polygon stays on the map and the next click starts a new one; **Esc** or the button leave the mode and remove the drawing (the clipboard keeps the coordinates). The copy uses the browser Clipboard API, and a fallback on plain HTTP.
 - **Infrastructure Links**: Entities can be connected by visual lines on the map using the `LinksTo` field (the `Number` of the linked entities), representing infrastructure dependencies. The colour and thickness of the links can be changed from Global Settings (see section 14).
 
 ### 2. Dynamic Alert Visualization
 - **Color Coding**: Entity icons change color (e.g., Green, Yellow, Red) dynamically based on configurable rules.
-- **Source and Target Icons**: Alert sources and targets are drawn on the map at the position given by their `GeoLocation`, with the icon associated with their category (see [Icon Library and Management](#13-icon-library-and-management)). By default, `Object.Vehicles.Aircraft` sources appear as drones and `Logistics.Vehicles` targets as taxis.
+- **Source and Target Icons**: Alert sources and targets are drawn on the map at the position given by their `GeoLocation`, with the icon associated with their category (see [Icon Library and Management](#13-icon-library-and-management)). By default, `Object.Vehicles.Aircraft` sources appear as drones and `Logistics.Vehicles` targets as taxis. The current position of each source and target is coloured by the priority of the alert it comes from (High red, Medium orange, Low green, Info light blue, black when unknown) and has a black outline; the history positions stay grey.
 - **Independent Targets**: Targets are retrieved by category and do not need to belong to a monitored entity (no `EntityName` is required).
 - **Alert Areas**: Alerts with a `Target.Polygon` or `Target.Circle` are drawn as coloured areas, independently of the monitored entities (see section 18).
 - **Several Elements per Alert**: An alert may list several sources or targets. Each element is drawn at its own position with the icon of its own category; elements without `GeoLocation` or without an associated icon are not drawn. Their tooltip shows "Position in alert: N of M". If the lists of an alert are not aligned (different lengths), the alert is ignored and a warning is written in the browser console.
@@ -34,10 +37,9 @@ Users can define rules directly from the UI to control entity appearance:
 - **Independent Visibility**: Sources and targets can be shown or hidden independently from Global Settings.
 
 ### 5. Data Management & Import
-- **CSV Upload**: Bulk import entity definitions using a CSV file (semicolon-delimited). A valid CSV uploaded from Step 2 (**Upload** button) is saved in the user's own list and is then shown on the map by selecting it and pressing **Load** (see [My Use Cases](#19-my-use-cases)).
-- **Quick Start Presets**: Load built-in use-case presets from the upload modal with one click.
-- **My Use Cases**: List of the CSV files the user has uploaded, which can be loaded again or deleted without selecting the file again (see section 19).
-- **Templates**: Download sample CSV and XLSX templates to get started quickly.
+- **CSV Upload**: Bulk import entity definitions using a CSV file (semicolon-delimited). A valid CSV uploaded with the **Upload** button is saved in the **Use cases** list and is then shown on the map by selecting it and pressing **Add** or **Replace** (see [Use Cases](#19-use-cases)).
+- **Use Cases**: One list in the upload modal with the built-in presets and the CSV files the user has uploaded; each can be added to the map or can replace it, and the files of the user can be deleted (see section 19).
+- **Templates**: any use case of the list (the built-in presets too) can be downloaded as a CSV file with the **Download** button and used as a template; the **Info** button of the upload modal opens the usage guide (`template_guide.md`) on GitHub in a new tab.
 - **Guide**: Built-in Markdown guide available for download, describing all fields and validation rules.
 - **Server-side Validation**: Comprehensive CSV validation with detailed error messages for each row and field.
 - **Mandatory Header Columns** (must always be present):
@@ -76,7 +78,7 @@ Users can define rules directly from the UI to control entity appearance:
   | `GeoLocation` | IDMEFv2 format `latitude, longitude[, altitude]` in decimal degrees with a dot (latitude -90 to 90, longitude -180 to 180; spaces after the comma and after the sign are tolerated). The altitude, in metres, is optional, is shown in the tooltip and does not affect the position |
   | `Icon` | Name of an icon in the library (case-sensitive, see [Icon Library and Management](#13-icon-library-and-management)); it is not validated at import time and a missing icon is shown as a circle with a question mark |
   | `IconSize` | Marker size in pixels (≥ 0) |
-  | `NamePos` | Name label position: `Up`, `Down`, `Left`, `Right` |
+  | `NamePos` | Name label position: `Up`, `Down`, `Left`, `Right`, `Center` (over the icon) |
   | `NameZoom` | Minimum zoom level to show the name (3–12) |
   | `AlertPos` | Alert badge position: `Up`, `Down`, `Left`, `Right` |
   | `AlertZoom` | Minimum zoom level to show the badge (3–12) |
@@ -117,7 +119,7 @@ Clicking a marker opens a context menu with the following options:
 - **Micro Map > Open Micro Map**: Fallback entry shown when no plan is available, opening Micro Map on the selected asset without forcing a plan.
 - **Marker settings > Edit color rules**: Open the rule editor for that entity.
 - **Actions > Center map on entity**: Pan the map to centre on the selected entity.
-- **Actions > Center and zoom map on entity**: Pan to the selected entity and apply a focused zoom level.
+- **Actions > Center and zoom map on entity**: Pan to the selected entity and zoom to a fixed level (16), the same for every map.
 - **Actions > Delete marker**: Remove the marker from the map.
 - **Report > Guard / Police / Fire Department**: Open the Emergency Service Request form (proof of concept, static: "Submit" only shows a local confirmation and nothing is sent to a backend).
 
@@ -165,8 +167,8 @@ Access advanced configuration through the settings modal, divided in sections:
 - **Link color**, **Link thickness** and **Link style**: Colour (default `#34495e`), thickness (1–10, default 5) and line style (solid by default, dashed or dotted, the same styles as the area borders) of all the infrastructure links.
 
 **Alert Areas**
-- **Area fill opacity (%)**: General opacity of the area fill, from 0 to 100 (default 25). It is used by the categories that have no value of their own in the Alert areas window, and by the grey areas.
-- **Area border thickness**: General thickness of the area border, from 0 to 50 (default 2), used in the same way. The defaults are only a starting point: a value outside the range is brought to the nearest limit (for example 120 becomes 100), and an opacity of 0 draws the area with its border only.
+- **Area transparency (%)**: General transparency of the area fill, from 0 (solid, default) to 100 (invisible). It is used by the categories that have no value of their own in the Alert areas window, and by the grey areas.
+- **Area border thickness**: General thickness of the area border, from 0 to 50 (default 2), used in the same way. The defaults are only a starting point: a value outside the range is brought to the nearest limit (for example 120 becomes 100), and a transparency of 100 draws the area with its border only.
 
 An invalid value (for example a thickness of 15) is replaced by the default, and the field shows the applied value.
 
@@ -177,7 +179,7 @@ An invalid value (for example a thickness of 15) is replaced by the default, and
 **Window Behaviour**
 - **Draggable modals**: Main modals can be moved by dragging their header.
 - **Resizable modals**: Main modals support resizing to improve usability on smaller screens.
-- **Close button**: every window has a Close button at the bottom right; there is no cross in the title bar. In Areas Configuration the button that used to be Cancel is now Close; in Upload Entities the Close button is next to Upload; the secondary views of Icons Management (upload multiple, new and edit icon) keep their Cancel and go back to the icon library, where the Close button is.
+- **Close button**: every window has a Close button at the bottom right; the cross in the title bar does the same as the Close button of that window (as Cancel in the secondary views of Icons Management, where it closes the whole window). In Areas Configuration the button that used to be Cancel is now Close; in Upload Entities the Upload button is next to the file field and the corner holds only Close; the secondary views of Icons Management (upload multiple, new and edit icon) keep their Cancel and go back to the icon library, where the Close button is.
 - **Action bar always visible**: in Global Settings and Areas Configuration the action buttons (Apply Settings; Cancel and Save changes) stay at the bottom edge of the window while the content scrolls.
 
 ### 12. Time-based Filtering
@@ -194,7 +196,7 @@ Icons are SVG files, so the set can be extended from the UI without changing the
 **Custom icons** are uploaded from the UI and stored outside the package, so plugin updates and "Reset Map" do not remove them. A custom icon with the same name as a default one replaces it; deleting the custom icon restores the default.
 
 #### Library
-- **Grid**: one tile per icon, with a `Default` or `Custom` badge and one badge per association (Source/Target). Chips filter the grid by All, Default or Custom.
+- **Grid**: one tile per icon, with a `Default` or `Custom` badge and one badge per association (Source/Target). Chips filter the grid by All, Default or Custom (one at a time) and, after the separator, by type: **Entity**, **Target** and **Source** (independent, all on by default). An icon is shown when at least one of its types is on (an icon with both a Source and a Target association has two); an icon that failed to load (red border) is always shown; with all three off the grid shows "No type selected". Entity means an icon with no association. The type filter stays as set until the page is reloaded.
 - **Restore defaults**: deletes the custom icons that replace a default one (and their associations).
 - **Delete all custom**: deletes every custom icon and every custom association.
 
@@ -212,8 +214,8 @@ Icons are SVG files, so the set can be extended from the UI without changing the
 - **Confirm upload** saves the rows one by one; failed rows stay in the table and can be fixed and retried (**Retry failed**).
 
 #### Associating an icon with an alert category
-- **Type**: `Generic` (no association, default), `Source` or `Target`. For Source and Target, **Category** lists the IDMEFv2 `Source.Category` (157 values) or `Target.Category` (38 values) read from the schema packaged with the plugin (`htdocs/assets/schema_v09.json`, IDMEFv2 2.D.V09). The placeholders `Undetermined` and `ext-value` are included.
-- Saving with a category creates or replaces the association; the form warns when the category is already associated with another icon. Saving with Type `Generic` removes all associations of the icon.
+- **Type**: `Entity` (no association, default), `Source` or `Target`. For Source and Target, **Category** lists the IDMEFv2 `Source.Category` (157 values) or `Target.Category` (38 values) read from the schema packaged with the plugin (`htdocs/assets/schema_v09.json`, IDMEFv2 2.D.V09). The placeholders `Undetermined` and `ext-value` are included.
+- Saving with a category creates or replaces the association; the form warns when the category is already associated with another icon. Saving with Type `Entity` removes all associations of the icon.
 - An association matches the exact category; if an element has several categories, the first one with an associated icon is used.
 - Default associations (`Drone`, `Taxi`) are listed in `htdocs/assets/idmef_icon_bindings.json` and can be replaced or hidden from the UI. Custom associations are stored in `custom_bindings.json`.
 - Deleting a custom icon, or restoring defaults, also removes its associations.
@@ -238,12 +240,11 @@ Icons are SVG files, so the set can be extended from the UI without changing the
 - **Extended codes**: Also supports organisation and subnational codes present in the flag assets (e.g. `eu`, `un`, `asean`, `arab`, `gb-eng`, `es-ct`).
 - **Graceful fallback**: If the code has no matching flag image, the badge is silently hidden.
 
-### 16. Resources (Development)
-- **Resources modal**: A development-only modal is available from the map controls to open external testing references.
+### 16. Test material
 - **Test alerts for the alert areas**: IDMEFv2 V09 alerts with `Polygon` and `Circle` (all default families, colours, overlaps, invalid data, out-of-range date) are in the playbook `tests/Shapes_Test/Shapes_Playbook.json` (13 alerts, to load from the UI); its `README.md` lists the expected result of each one.
 
 ### 17. Code Organisation
-- **JavaScript**: split into classic global scripts in `htdocs/js/`, loaded in this order by the template: `macro_map_icons.js` (icon catalogue), `macro_map_utils.js` (pure helpers), `macro_map_api.js` (AJAX wrappers), `macro_map_related_icons.js` (source and target icons), `macro_map_areas.js` (alert areas and their modal) and `macro_map.js` (main, `initializeMap()`).
+- **JavaScript**: split into classic global scripts in `htdocs/js/`, loaded in this order by the template: `macro_map_icons.js` (icon catalogue), `macro_map_utils.js` (pure helpers), `macro_map_api.js` (AJAX wrappers), `macro_map_related_icons.js` (source and target icons), `macro_map_areas.js` (alert areas and their modal), `macro_map_draw.js` (polygon drawing tool) and `macro_map.js` (main, `initializeMap()`).
 - **Python**: the view is composed of mixins (`db.py`, `views_presets.py`, `views_alerts.py`, `views_state.py`, `views_icons.py`, `views_areas.py`) used by the `macroMapView` class in `macro_map.py`.
 - **Icon routes**: `/macro_map/get_icons`, `/macro_map/get_icon_bindings`, `/macro_map/validate_icon`, `/macro_map/save_icon`, `/macro_map/delete_icon`, `/macro_map/reset_icons`.
 - **Targets route**: `/macro_map/get_independent_targets_bulk`.
@@ -264,19 +265,19 @@ Alerts that describe an affected area (mainly natural disasters) are drawn on th
 
 **Colour**
 - The colour depends on the `Category` of the alert (the incident category of the alert, the same one shown in the alert table, not the `Source.Category`); when an alert has several categories, the first one that has a colour wins. An area whose categories have no colour is grey (`#95A5A6`).
-- Default colours: earthquake (`Geophysical.Earthquake`) `#8B5A2B`; flood (`Hydro.Flood`) `#1F618D`; fire (`Safety.Fire`, `Climate.Wildfire`) `#E74C3C`; explosion (`Safety.Explosion`) `#F39C12`; snow (`Meteo.Snow`) `#A9D6D6` (light blue) with a default fill opacity of 50 %, because a light fill is hardly visible at the general 25 %; pollution, smoke and dust (`Safety.Pollution`) `#6C5B7B`. They are listed in `htdocs/assets/area_color_defaults.json`; every other category is grey until the user gives it a colour.
+- Default colours: earthquake (`Geophysical.Earthquake`) `#8B5A2B`; flood (`Hydro.Flood`) `#1F618D`; fire (`Safety.Fire`, `Climate.Wildfire`) `#E74C3C`; explosion (`Safety.Explosion`) `#F39C12`; snow (`Meteo.Snow`) `#FFFFFF` (white); fog (`Meteo.Fog`) `#9E9E9E` (grey); pollution, smoke and dust (`Safety.Pollution`) `#6C5B7B`. They are listed in `htdocs/assets/area_color_defaults.json`; every other category is grey until the user gives it a colour.
 - **Areas Configuration modal** (button of the map controls): one row per alert category (the menu lists the `Category` values of the IDMEFv2 schema; a category already in the list cannot be chosen again), with:
-  - the colour (colour picker);
-  - **Fill %** and **Border**: opacity (0–100) and thickness (0–50) of that category, brought to the nearest limit when outside the range; when empty, the general value of Global Settings is used (shown as the placeholder);
-  - **Fill**: pattern of the fill, `Solid` (default), `Diagonal lines`, `Cross-hatch` or `Dots`, drawn in the colour of the category;
+  - the colour: a preview of the area (colour, transparency, pattern, border and line style) that opens the colour picker when clicked, and is updated while the colour is dragged;
+  - **Transparency** and **Border**: transparency (0 = solid, 100 = invisible) and thickness (0–50) of that category, brought to the nearest limit when outside the range; when empty, the general value of Global Settings is used (shown as the placeholder);
+  - **Fill**: pattern of the fill, `Solid` (default), `Ascendant diagonal`, `Descendant diagonal`, `Horizontal lines`, `Vertical lines`, `Grid`, `Cross-hatch` or `Dots`, drawn in the colour of the category;
   - **Line**: style of the border, `Solid` (default), `Dashed` or `Dotted`;
   - the origin (`Default`, `Custom` or `New`) and a remove button.
 
-  **+ Add category** adds a row, **Restore defaults** puts the default rows back in the list and **Save changes** saves the list; **Cancel** discards the changes. There is no limit on the colours or on the categories sharing a colour. A category without a row is drawn in grey with the general opacity and border. The areas on the map change as soon as the list is saved. With a pattern the opacity applies to the lines or dots, so a higher value than the default may be needed to see it well.
+  **+ Add category** adds a row, **Restore defaults** puts the default rows back in the list and **Save changes** saves the list; **Cancel** discards the changes. There is no limit on the colours or on the categories sharing a colour. A category without a row is drawn in grey with the general transparency and border. The areas on the map change as soon as the list is saved. With a pattern the transparency applies to the lines or dots.
 - The settings are saved per user (`area_colors.json`), only as differences from the defaults. Entries saved by earlier test versions on `Source.Category` values are ignored and disappear at the next save.
 
 **Appearance and interaction**
-- Semi-transparent fill with a border of the same colour; opacity and border thickness can be set for each category in the Areas Configuration window (general values and visibility in Global Settings).
+- Solid fill by default, with a border of the same colour; transparency and border thickness can be set for each category in the Areas Configuration window (general values and visibility in Global Settings).
 - The areas are drawn below the links and the entity icons, so hovering an icon shows the tooltip of the entity and not that of the area.
 - Hovering an area shows a tooltip with the categories and the description of the alert (the text is never interpreted as HTML).
 - When areas overlap, the last one arrived is above. Identical areas of different alerts are not merged. There is no action on click.
@@ -285,10 +286,11 @@ Alerts that describe an affected area (mainly natural disasters) are drawn on th
 - If the map has no entities loaded, the areas appear after the manual "Refresh data" (as for the independent targets).
 - Choosing among overlapping areas, a centre icon, a colour legend, and special handling of the antimeridian and the poles are not available.
 
-### 19. My Use Cases
-- In the upload modal, below the built-in presets, the **My use cases** section lists the CSV files uploaded by the user (most recent first), with the actions **Load** (also by double click) and **Delete** (browser confirmation).
-- The **Upload** button of Step 2 validates the CSV and saves it with the name of the file; it does not show it on the map. The new file appears in the list, selected, without any alert; to see it on the map, press **Load** (or double click). A file with the same name replaces the previous one. A CSV that is not valid is not saved. Only the presets and the use cases of the list are loaded on the map.
-- Loading a use case replaces the map, colour rules included, in the same way as a preset.
+### 19. Use Cases
+- In the upload modal the **Use cases** list shows the built-in presets (file names, first) and the CSV files uploaded by the user (most recent first). The actions are **Delete** (only for the user's files, with browser confirmation; the presets cannot be deleted), **Download** (the selected use case as a CSV file), **Add** (also by double click) and **Replace**.
+- The **Upload** button validates the CSV and saves it with the name of the file; it does not show it on the map. The new file appears in the list, selected; to see it on the map, press **Add** or **Replace**. If the name is already used by a file of the user (case ignored), the browser asks for confirmation (Yes/Cancel) and, if confirmed, replaces that file; a name used by a built-in preset is not accepted and a message under the upload field asks to rename the file. A CSV that is not valid is not saved. Only the presets and the use cases of the list are loaded on the map.
+- **Replace** shows only the selected use case: the map is replaced, colour rules included.
+- **Add** puts the entities of the use case on the map together with the ones already there. An entity with the same `EntityName` and the same latitude and longitude (altitude ignored) is replaced by the one of the file, and its colour rules are reset; the others are added. A replaced entity keeps the `Number` it has on the map. A new entity whose `Number` is already used gets the first free Numbers after the highest one, and the `LinksTo` of the file are rewritten to follow the change. The result (added, replaced, renumbered, ignored columns) is written under the list, and the window stays open so several files can be added one after the other.
 - The files are stored in `users/<id>/csv/` (only `.csv` names, without paths); each user sees only their own. There is no limit on the number or the size of the files.
 - User not recognised: the list is empty and saving, uploading and deleting are refused; the **Upload** shows a message and the file is neither saved nor loaded.
 

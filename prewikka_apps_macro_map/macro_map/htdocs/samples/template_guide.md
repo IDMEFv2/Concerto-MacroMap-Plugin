@@ -6,16 +6,14 @@ This document describes the structure and rules of the data used to import asset
 It explains **which fields are required**, **what they represent**, and **which values are allowed**.
 
 **Important: the upload is supported only in CSV format.**  
-A sample template is provided both as CSV and XLSX: the XLSX version is available only for convenience (for example, to edit the data using spreadsheet software) and must be exported or converted to CSV before uploading.
+A CSV template is available from the **Upload Entities** window: select a use case in the **Use cases** list (for example `EU_Army_UC`) and press **Download**. Edit the file and upload it again; if you use spreadsheet software, export the result as CSV before uploading.
 
 ---
 
 ## Supported Upload Format
 
 - **Upload format:** CSV only
-- **Sample templates provided:**
-  - **CSV** – ready to be uploaded without modifications
-  - **XLSX** – provided for editing convenience only; must be converted to CSV before upload
+- **Template:** any use case of the list can be downloaded as a CSV file and used as a starting point
 
 All validation rules described in this document apply to the data structure itself, regardless of how the template was initially edited.
 
