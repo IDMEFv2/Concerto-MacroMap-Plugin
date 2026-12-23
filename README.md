@@ -12,7 +12,7 @@ This plugin provides a geospatial visualization layer for IDMEFv2 alerts within 
 - **Flag Badges**: Entities with a `Nationality` code display a country/organisation flag badge overlaid on the marker icon.
 - **Scale**: a scale bar at the bottom left of the map shows the real distance in metres/kilometres and in feet/miles; it follows the zoom.
 - **Searchable category menus**: the category menus of Areas Configuration and Icons Management (single icon and multiple upload) have a search box (Select2, already bundled with Prewikka): typing part of a name filters the list.
-- **Polygon drawing**: the **Draw polygon** button (last but one of the map controls) turns the drawing mode on and off. In the mode, each click puts a point (with a line between the points and a dashed guide line to the cursor); a click near the first point (at least 3 points) closes the polygon and copies its coordinates to the clipboard in the IDMEFv2 `Target.Polygon` format (`lat,lon` pairs separated by spaces, 6 decimals, the first point repeated at the end), ready to be pasted in the Validator. The polygon stays on the map and the next click starts a new one; **Esc** or the button leave the mode and remove the drawing (the clipboard keeps the coordinates). The copy uses the browser Clipboard API, and a fallback on plain HTTP.
+- **Point and polygon drawing**: the **Draw polygon** button (last but one of the map controls) turns the drawing mode on and off. In the mode, each click puts a point (with a line between the points and a dashed guide line to the cursor). A click near the first point closes the figure when there is one point or at least three: with one point the position is copied as `lat,lon`; with three or more the polygon is copied in the IDMEFv2 `Target.Polygon` format (`lat,lon` pairs separated by spaces, first point repeated at the end); 6 decimals in both cases, ready to be pasted in the Validator. With two points the click on the first one is refused with a message. When the figure is closed the drawing disappears and the mode ends (press the button again to draw another one); **Esc** or the button leave the mode earlier and remove the drawing. The clipboard keeps the coordinates. The copy uses the browser Clipboard API, and a fallback on plain HTTP.
 - **Infrastructure Links**: Entities can be connected by visual lines on the map using the `LinksTo` field (the `Number` of the linked entities), representing infrastructure dependencies. The colour and thickness of the links can be changed from Global Settings (see section 14).
 
 ### 2. Dynamic Alert Visualization
@@ -39,7 +39,7 @@ Users can define rules directly from the UI to control entity appearance:
 ### 5. Data Management & Import
 - **CSV Upload**: Bulk import entity definitions using a CSV file (semicolon-delimited). A valid CSV uploaded with the **Upload** button is saved in the **Use cases** list and is then shown on the map by selecting it and pressing **Add** or **Replace** (see [Use Cases](#19-use-cases)).
 - **Use Cases**: One list in the upload modal with the built-in presets and the CSV files the user has uploaded; each can be added to the map or can replace it, and the files of the user can be deleted (see section 19).
-- **Templates**: any use case of the list (the built-in presets too) can be downloaded as a CSV file with the **Download** button and used as a template; the **Info** button of the upload modal opens the usage guide (`template_guide.md`) on GitHub in a new tab.
+- **Templates**: any use case of the list (the built-in presets too) can be downloaded as a CSV file with the **Download** button and used as a template; the **Help** button of the upload modal opens the usage guide (`template_guide.md`) on GitHub in a new tab.
 - **Guide**: Built-in Markdown guide available for download, describing all fields and validation rules.
 - **Server-side Validation**: Comprehensive CSV validation with detailed error messages for each row and field.
 - **Mandatory Header Columns** (must always be present):
@@ -119,7 +119,8 @@ Clicking a marker opens a context menu with the following options:
 - **Micro Map > Open Micro Map**: Fallback entry shown when no plan is available, opening Micro Map on the selected asset without forcing a plan.
 - **Marker settings > Edit color rules**: Open the rule editor for that entity.
 - **Actions > Center map on entity**: Pan the map to centre on the selected entity.
-- **Actions > Center and zoom map on entity**: Pan to the selected entity and zoom to a fixed level (16), the same for every map.
+- **Actions > Center and zoom map on entity**: Pan to the selected entity and zoom to the **Entity focus zoom** set in Global Settings (default 16), the same for every map.
+  - **Entity focus mode**: when the entity is the only one of the use case on the screen after the zoom (Sources, Targets and areas do not count), its icon, its name label, its badge and its links are hidden and a banner with its name appears at the top centre of the map. Hover the name to see the same tooltip as the icon, click it to open the same menu; the **×** or **Esc** show the icon again. The icon also comes back when another entity enters the screen, when the entity leaves the screen, when the map is zoomed out below **Show entity icon again below zoom**, or when you choose Center and zoom on another entity that is not alone (if it is alone it takes over). The mode is not saved: it ends when the page is reloaded.
 - **Actions > Delete marker**: Remove the marker from the map.
 - **Report > Guard / Police / Fire Department**: Open the Emergency Service Request form (proof of concept, static: "Submit" only shows a local confirmation and nothing is sent to a backend).
 
@@ -155,6 +156,8 @@ Access advanced configuration through the settings modal, divided in sections:
 - **Use global icon size**: Force a shared icon size for all entities.
 - **Global size**: Set the icon size value (in pixels) when global size is enabled.
 - **Scale icons with zoom** (on by default) and **Zoom step (0–40 %)** (default 20): the entity icons change size with the zoom level, in steps of the zoom step percentage of their size: 3 steps smaller below zoom 4, 2 steps at zoom 4, 1 step at zoom 5, the size of the entity from 6 to 12, 1 step larger from 12 up (with 20 %, a 32 px icon becomes about 13, 19, 26, 32 and 38 px). The change is only graphic (one CSS variable on the map, no recalculation and no request) and the size saved for each entity does not change; names, badges and link attachment points follow the scaled size. The breakpoints are constants in the code (`ZOOM_SCALE_BREAKPOINTS` in `macro_map.js`); the icons of sources and targets are not scaled.
+- **Entity focus zoom (3 far – 19 close)** (default 16): the zoom reached by **Center and zoom map on entity**.
+- **Show entity icon again below zoom (3 far – 19 close)** (default 15): zoom level below which the icon of an entity in the entity focus mode comes back. A value above the Entity focus zoom switches the focus mode off.
 - **Alert badge font size**: Set the global font size used for alert badges.
 - **Name label font size**: Set the global font size used for name labels.
 
@@ -168,6 +171,7 @@ Access advanced configuration through the settings modal, divided in sections:
 
 **Alert Areas**
 - **Area transparency (%)**: General transparency of the area fill, from 0 (solid, default) to 100 (invisible). It is used by the categories that have no value of their own in the Alert areas window, and by the grey areas.
+- **Area border colour by alert priority** (on by default): the border of every area takes the colour of the `Priority` of the alert that generates it (High `#FE0000`, Medium `#f0ad4e`, Low `#5cb85c`, Info `#5bc0de`, the same as the icons; the colour of the category when the priority is unknown) and gets a black outline of 1 px on both sides (inside and outside), drawn over the fill, so that it stands out from the fill and from the map. The fill keeps the colour of the category and the thickness and style of the border stay those of the Areas Configuration window. Off: the border has the colour of the category, as before.
 - **Area border thickness**: General thickness of the area border, from 0 to 50 (default 2), used in the same way. The defaults are only a starting point: a value outside the range is brought to the nearest limit (for example 120 becomes 100), and a transparency of 100 draws the area with its border only.
 
 An invalid value (for example a thickness of 15) is replaced by the default, and the field shows the applied value.
@@ -184,6 +188,7 @@ An invalid value (for example a thickness of 15) is replaced by the default, and
 
 ### 12. Time-based Filtering
 - **Automatic Synchronization**: Alert queries respect the Prewikka global time range selector.
+- **Prewikka filter**: the filter chosen in the Prewikka bar (alert criteria, `idmefv2`) is applied to everything the map reads from the alerts: entity alerts (counters, badges, Source and Target icons), independent targets and alert areas. The entities come from the CSV and stay on the map with zero counters when no alert matches. With no filter chosen nothing changes. The filter is read when the data is loaded: after changing it, apply it in the bar (or use Refresh Data).
 - **Dynamic Updates**: Changing the time range automatically refreshes entity alert counts and source/target positions.
 - **Manual Refresh**: The "Refresh data" button of the map controls re-fetches the alert data on demand. Manual and automatic refreshes only redraw the entities whose alerts changed.
 
@@ -277,9 +282,9 @@ Alerts that describe an affected area (mainly natural disasters) are drawn on th
 - The settings are saved per user (`area_colors.json`), only as differences from the defaults. Entries saved by earlier test versions on `Source.Category` values are ignored and disappear at the next save.
 
 **Appearance and interaction**
-- Solid fill by default, with a border of the same colour; transparency and border thickness can be set for each category in the Areas Configuration window (general values and visibility in Global Settings).
+- Solid fill by default, with a border coloured by the alert priority and outlined in black (Global Settings option; off: border of the same colour as the fill); transparency and border thickness can be set for each category in the Areas Configuration window (general values and visibility in Global Settings).
 - The areas are drawn below the links and the entity icons, so hovering an icon shows the tooltip of the entity and not that of the area.
-- Hovering an area shows a tooltip with the categories and the description of the alert (the text is never interpreted as HTML).
+- Hovering an area shows a tooltip with the categories, the priority and the description of the alert (the text is never interpreted as HTML).
 - When areas overlap, the last one arrived is above. Identical areas of different alerts are not merged. There is no action on click.
 
 **Limits of this version**

@@ -1,7 +1,7 @@
 import ast
 import json
 
-from prewikka import view, response
+from prewikka import hookmanager, view, response
 from prewikka.dataprovider import Criterion
 
 from .views_areas import parse_circle, parse_polygon
@@ -30,6 +30,15 @@ def _as_value_list(value):
 
 
 class AlertsViewMixin(object):
+    def _get_active_filter_criteria(self):
+        """Criteria (alerts) of the filter chosen in the Prewikka bar for the Macro Map page, None when there is none."""
+        listing_endpoint = env.request.view.view_endpoint.rsplit(".", 1)[0] + ".listing"
+        filter_name = env.request.user.get_property("filter", view=listing_endpoint)
+        if not filter_name:
+            return None
+
+        return next(iter(filter(None, hookmanager.trigger("HOOK_FILTER_GET_CRITERIA", filter_name, "idmefv2"))), None)
+
     @view.route("/macro_map/get_macro_alerts_bulk", methods=["POST"])
     def get_all_alerts_bulk(self):
         def _to_text(v):
@@ -108,6 +117,9 @@ class AlertsViewMixin(object):
         # criteria += Criterion('idmefv2.status', '!=', 'Obsolete')
         criteria += Criterion('idmefv2.create_time', '>=', start_date)
         criteria += Criterion('idmefv2.create_time', '<=', end_date)
+        filter_criteria = self._get_active_filter_criteria()
+        if filter_criteria:
+            criteria += filter_criteria
 
         ret = []
         try:
@@ -180,6 +192,7 @@ class AlertsViewMixin(object):
         ]
 
         # One query per target category that has an icon associated; rows are merged without duplicates.
+        filter_criteria = self._get_active_filter_criteria()
         ret = []
         seen_rows = set()
         for category_value in self._get_bound_values("target"):
@@ -187,6 +200,8 @@ class AlertsViewMixin(object):
             criteria += Criterion('idmefv2.target.category', '=', category_value)
             criteria += Criterion('idmefv2.create_time', '>=', start_date)
             criteria += Criterion('idmefv2.create_time', '<=', end_date)
+            if filter_criteria:
+                criteria += filter_criteria
 
             for row in env.dataprovider.query(query_fields, criteria):
                 row_key = tuple(str(field) for field in row)
@@ -228,6 +243,7 @@ class AlertsViewMixin(object):
             "idmefv2.category",
             "idmefv2.target.polygon",
             "idmefv2.target.circle",
+            "idmefv2.priority",
         ]
 
         # Not tied to map entities: only the alerts with a polygon or a circle inside the shared interval.
@@ -235,6 +251,9 @@ class AlertsViewMixin(object):
         criteria += Criterion('idmefv2.create_time', '>=', start_date)
         criteria += Criterion('idmefv2.create_time', '<=', end_date)
         criteria += Criterion('idmefv2.target.polygon', '!=', None) | Criterion('idmefv2.target.circle', '!=', None)
+        filter_criteria = self._get_active_filter_criteria()
+        if filter_criteria:
+            criteria += filter_criteria
 
         areas = []
         for row in env.dataprovider.query(query_fields, criteria):
@@ -243,6 +262,7 @@ class AlertsViewMixin(object):
                 "alert_id": (_as_text_list(row[0]) or [""])[0],
                 "description": descriptions[0] if descriptions else "",
                 "categories": _as_value_list(row[2]),
+                "priority": (_as_text_list(row[5]) or [""])[0],
             }
 
             polygons = [points for points in map(parse_polygon, _as_value_list(row[3])) if points]
@@ -299,4 +319,3 @@ class AlertsViewMixin(object):
             "start_date": env.request.menu.start, 
             "end_date": env.request.menu.end
         }
-

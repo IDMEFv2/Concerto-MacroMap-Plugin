@@ -557,6 +557,24 @@ function formatPolygon(points) {
 }
 
 
+// IDMEFv2 single position: 'lat,lon', no closing point.
+function formatPoint(point) {
+  return point.lat.toFixed(POLYGON_COORDINATE_DECIMALS) + "," + point.lng.toFixed(POLYGON_COORDINATE_DECIMALS);
+}
+
+
+// One point gives a position, three or more a polygon; two points are not a valid drawing.
+function formatDrawing(points) {
+  return points.length === 1 ? formatPoint(points[0]) : formatPolygon(points);
+}
+
+
 function distanceInPixels(pointA, pointB) {
   return Math.hypot(pointA.x - pointB.x, pointA.y - pointB.y);
+}
+
+
+// Entities other than the focused one whose position is inside the visible map area.
+function countOtherEntitiesInBounds(entities, focusedEntityId, visibleBounds) {
+  return entities.filter(entity => entity.id !== focusedEntityId && visibleBounds.contains([entity.lat, entity.lng])).length;
 }

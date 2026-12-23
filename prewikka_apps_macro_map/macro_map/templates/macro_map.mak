@@ -118,7 +118,7 @@
         <span class="usecase-hint pl-1 pr-1">A valid file is saved in "Use cases" (with the name of one of your files already in the list, you are asked whether to replace it): select it in the list and press Add or Replace to show it on the map.</span>
         <span id="upload-message" class="usecase-message pl-1 pr-1"></span>
         <div class="flex w-100 justify-end gap-1 pl-1 pr-1 align-center">
-          <a id="template-guide-link" class="btn btn-primary" href="https://github.com/IDMEFv2/Concerto-MacroMap-Plugin/blob/main/prewikka_apps_macro_map/macro_map/htdocs/samples/template_guide.md" target="_blank" rel="noopener noreferrer" title="Open the template usage guide on GitHub">Info</a>
+          <a id="template-guide-link" class="btn btn-primary" href="https://github.com/IDMEFv2/Concerto-MacroMap-Plugin/blob/main/prewikka_apps_macro_map/macro_map/htdocs/samples/template_guide.md" target="_blank" rel="noopener noreferrer" title="Open the template usage guide on GitHub">Help</a>
           <button id="close-upload-button" class="btn btn-secondary" type="button">Close</button>
         </div>
       </div>
@@ -264,6 +264,17 @@
             value="20">
         </div>
         <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span title="Zoom level reached by Center and zoom map on entity: 3 = the whole region, 19 = a single building">Entity focus zoom (3 far &ndash; 19 close):</span>
+          <input type="number" id="entity-focus-zoom-input" class="modal-input" style="width: 80px;" min="3" max="19"
+            value="16">
+        </div>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
+          <span title="After Center and zoom on an entity alone on the screen, its icon stays hidden until the map is zoomed out below this level. A value above the Entity focus zoom switches the behaviour off">Show entity icon again below zoom (3 far &ndash; 19 close):</span>
+          <input type="number" id="focus-icon-return-zoom-input" class="modal-input" style="width: 80px;" min="3" max="19"
+            value="15">
+        </div>
+        <span class="usecase-hint pl-1 pr-1">After "Center and zoom" on an entity that is alone on the screen, its icon is replaced by its name at the top of the map. The icon comes back when you zoom out below the level above.</span>
+        <div class="flex align-center justify-between gap-1 pl-1 pr-1">
           <span>Alert badge font size:</span>
           <input type="number" id="alert-display-size-input" class="modal-input" style="width: 80px;" min="1"
             value="11">
@@ -331,6 +342,13 @@
           <span>Area border thickness (0&ndash;50):</span>
           <input type="number" id="area-border-input" class="modal-input" style="width: 80px;" min="0" max="50"
             value="2">
+        </div>
+        <div class="flex align-center justify-between pl-1 pr-1">
+          <span title="The border takes the colour of the alert priority (High, Medium, Low, Info) and has a black outline; the fill keeps the colour of the category. Off: the border has the colour of the category">Area border colour by alert priority:</span>
+          <label class="switch">
+            <input type="checkbox" id="area-border-by-priority" name="area-border-by-priority" checked />
+            <span class="slider round"></span>
+          </label>
         </div>
       </div>
       <hr class="modal-hr">

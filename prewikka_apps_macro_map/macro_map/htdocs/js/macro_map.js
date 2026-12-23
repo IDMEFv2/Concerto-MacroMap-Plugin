@@ -1,8 +1,14 @@
 "use strict";
 
 const SYSTEM_DEFAULT = { center: [47, 10], zoom: 5 };
-// Zoom of "Center and zoom map on entity": about 1-2 km of terrain across the map.
-const ENTITY_FOCUS_ZOOM = 16;
+// Zoom of "Center and zoom map on entity": 16 is about 1-2 km of terrain across the map.
+const DEFAULT_ENTITY_FOCUS_ZOOM = 16;
+const MIN_ENTITY_FOCUS_ZOOM = 3;
+const MAX_ENTITY_FOCUS_ZOOM = 19;
+// Zoom level below which the entity icon comes back after Center and zoom.
+const DEFAULT_FOCUS_ICON_RETURN_ZOOM = 15;
+const MIN_FOCUS_ICON_RETURN_ZOOM = 3;
+const MAX_FOCUS_ICON_RETURN_ZOOM = 19;
 const DEFAULT_LINK_COLOR = "#34495e";
 const DEFAULT_LINK_WEIGHT = 5;
 const MIN_LINK_WEIGHT = 1;
@@ -26,6 +32,8 @@ let targetMinZoom = DEFAULT_RELATED_ICON_MIN_ZOOM;
 let sourceMinZoom = DEFAULT_RELATED_ICON_MIN_ZOOM;
 let zoomScaleEnabled = true;
 let zoomScaleStepPercent = DEFAULT_ZOOM_SCALE_STEP_PERCENT;
+let entityFocusZoom = DEFAULT_ENTITY_FOCUS_ZOOM;
+let focusIconReturnZoom = DEFAULT_FOCUS_ICON_RETURN_ZOOM;
 let defaultView = { ...SYSTEM_DEFAULT };
 let sessionView = null;
 let currentUserId = "";
@@ -34,6 +42,8 @@ var bounds;
 var dbIcons;
 var mapEntities = [];
 let selectedEntityId = null;
+let focusedEntityId = null;
+let focusCandidateEntityId = null;
 let past_positions_limit = 10;
 let allBadgesVisible = true;
 let allNamesVisible = true;
@@ -161,6 +171,11 @@ async function initializeMap() {
   map.on("zoomend", updateBadgesVisibility);
   map.on("zoomend", drawInfrastructureLinks);
   map.on("zoomend", updateRelatedIconsVisibility);
+  map.on("moveend", refreshEntityFocus);
+  // Capture phase: runs before the drawing handler, so Esc ends the drawing first and the focus only when no drawing is active.
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && focusedEntityId !== null && !polygonDrawing.active) endEntityFocus();
+  }, true);
 
   map.on('moveend', function () {
     const state = {
@@ -529,31 +544,37 @@ function updateEntityDataAndGraphics(obj, alerts, addToMapNow = true) {
     obj._tooltipSignature = tooltipSignature;
 
     obj.marker.on('click', function () {
-      selectedEntityId = obj.id;
-      $("#MacroPopoverOption").attr("data-selected-entity-id", obj.id);
-      const microMapUl = $("#MacroPopoverOption .popover li").filter(function() {
-        return $(this).children("a").text().trim() === "Micro Map";
-      }).first().children("ul.dropdown-menu").first();
-      if (microMapUl.length) {
-        microMapUl.empty();
-        const items = buildMicroMapMenuForEntity(obj);
-        items.forEach(item => {
-          const li = $("<li><a href='#'>" + item.label + "</a></li>");
-          li.on("click", function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            $("#MacroPopoverOption").hide();
-            const clickedPlanName = String(item.planName || item.label || "").trim();
-            window.navigate_to_micro_map(obj.entity_name, "entity_name", clickedPlanName);
-          });
-          microMapUl.append(li);
-        });
-      } else {
-        console.warn("[marker.click] Micro Map submenu container not found in popover");
-      }
-      show_popover($(this._icon));
+      openEntityMenu(obj, $(this._icon));
     });
   }
+}
+
+
+// Opens the entity menu (centre, zoom, colour rules, Micro Map plans) next to the given element.
+function openEntityMenu(obj, anchorElement) {
+  selectedEntityId = obj.id;
+  $("#MacroPopoverOption").attr("data-selected-entity-id", obj.id);
+  const microMapUl = $("#MacroPopoverOption .popover li").filter(function() {
+    return $(this).children("a").text().trim() === "Micro Map";
+  }).first().children("ul.dropdown-menu").first();
+  if (microMapUl.length) {
+    microMapUl.empty();
+    const items = buildMicroMapMenuForEntity(obj);
+    items.forEach(item => {
+      const li = $("<li><a href='#'>" + item.label + "</a></li>");
+      li.on("click", function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        $("#MacroPopoverOption").hide();
+        const clickedPlanName = String(item.planName || item.label || "").trim();
+        window.navigate_to_micro_map(obj.entity_name, "entity_name", clickedPlanName);
+      });
+      microMapUl.append(li);
+    });
+  } else {
+    console.warn("[marker.click] Micro Map submenu container not found in popover");
+  }
+  show_popover(anchorElement);
 }
 
 
@@ -789,7 +810,7 @@ function applyBadgeVisibility(obj, currentZoom = null) {
 
   const zoom = currentZoom == null ? map.getZoom() : currentZoom;
   const visibleByZoom = zoom >= obj.display_visible;
-  const shouldShow = visibleByZoom && allBadgesVisible;
+  const shouldShow = visibleByZoom && allBadgesVisible && obj.id !== focusedEntityId;
   const shouldBeClickable = visibleByZoom;
 
   if (obj._badgeVisibleState !== shouldShow) {
@@ -819,7 +840,7 @@ function applyNameVisibility(obj, currentZoom = null) {
 
   const zoom = currentZoom == null ? map.getZoom() : currentZoom;
   const visibleByZoom = zoom >= obj.name_visible;
-  const shouldShow = visibleByZoom && allNamesVisible;
+  const shouldShow = visibleByZoom && allNamesVisible && obj.id !== focusedEntityId;
 
   if (obj._nameVisibleState !== shouldShow) {
     setLayerVisibility(obj.name_marker, shouldShow);
@@ -1189,6 +1210,7 @@ async function addAssetsToMap(assets, ignoredColumns) {
   drawInfrastructureLinks();
   updateBadgesVisibility();
   updateRelatedIconsVisibility();
+  refreshEntityFocus();
   fitMapToEntitiesAndSave();
 
   showUsecaseMessage(buildAddResultMessage(plan, ignoredColumns));
@@ -1197,6 +1219,8 @@ async function addAssetsToMap(assets, ignoredColumns) {
 
 function clearAllMarkersFromMap(map) {
   if (!map) return;
+
+  clearEntityFocusState();
 
   mapEntities.forEach(entity => {
     if (entity.marker && map.hasLayer(entity.marker)) map.removeLayer(entity.marker);
@@ -1213,6 +1237,7 @@ function clearAllMarkersFromMap(map) {
 
 function deleteMarkerFromMap(entity) {
   if (!entity) return;
+  if (entity.id === focusedEntityId) clearEntityFocusState();
   if (entity.marker) map.removeLayer(entity.marker);
   if (entity.badge_marker) map.removeLayer(entity.badge_marker);
   if (entity.name_marker) map.removeLayer(entity.name_marker);
@@ -1542,9 +1567,113 @@ function centerMapOnEntity(entity) {
 
 
 function centerAndZoomMapOnEntity(entity) {
-  if (map && entity) {
-    map.setView([entity.lat, entity.lng], ENTITY_FOCUS_ZOOM);
+  if (!map || !entity) return;
+  focusCandidateEntityId = entity.id;
+  map.setView([entity.lat, entity.lng], entityFocusZoom);
+}
+
+
+// Entity focus mode: an entity alone on the screen after Center and zoom loses its icon, name, badge and links, and a banner with its name appears at the top of the map.
+function canFocusEntity(obj) {
+  const visibleArea = map.getBounds();
+  return map.getZoom() >= focusIconReturnZoom
+    && visibleArea.contains([obj.lat, obj.lng])
+    && countOtherEntitiesInBounds(mapEntities, obj.id, visibleArea) === 0;
+}
+
+
+function refreshEntityFocus() {
+  if (!map) return;
+
+  const candidateId = focusCandidateEntityId;
+  focusCandidateEntityId = null;
+
+  if (focusedEntityId !== null) {
+    const focusedEntity = getFocusedEntity();
+    if (!focusedEntity || !canFocusEntity(focusedEntity)) endEntityFocus();
   }
+
+  const candidate = mapEntities.find(entity => entity.id === candidateId);
+  if (candidate && canFocusEntity(candidate)) startEntityFocus(candidate);
+}
+
+
+function startEntityFocus(obj) {
+  if (focusedEntityId === obj.id) return;
+  if (focusedEntityId !== null) endEntityFocus();
+
+  focusedEntityId = obj.id;
+  setLayerVisibility(obj.marker, false);
+  applyBadgeVisibility(obj);
+  applyNameVisibility(obj);
+  drawInfrastructureLinks();
+  showEntityFocusBanner();
+}
+
+
+function endEntityFocus() {
+  const focusedEntity = mapEntities.find(entity => entity.id === focusedEntityId);
+  clearEntityFocusState();
+  if (focusedEntity) {
+    setLayerVisibility(focusedEntity.marker, true);
+    applyBadgeVisibility(focusedEntity);
+    applyNameVisibility(focusedEntity);
+  }
+  drawInfrastructureLinks();
+}
+
+
+// Forgets the focus without restoring the layers, for when the markers are removed anyway.
+function clearEntityFocusState() {
+  focusedEntityId = null;
+  focusCandidateEntityId = null;
+  $("#entity-focus-banner").hide();
+}
+
+
+function getFocusedEntity() {
+  return mapEntities.find(entity => entity.id === focusedEntityId) || null;
+}
+
+
+function buildEntityFocusBanner() {
+  const banner = $(
+    '<div id="entity-focus-banner">' +
+      '<span class="entity-focus-name"></span>' +
+      '<button type="button" class="entity-focus-close" title="Show the icon again (Esc)">&times;</button>' +
+      '<div class="entity-focus-tooltip leaflet-tooltip entity-rich-tooltip"></div>' +
+    '</div>'
+  );
+  const nameElement = banner.find(".entity-focus-name");
+  const tooltipElement = banner.find(".entity-focus-tooltip");
+
+  nameElement.on("mouseenter", function () {
+    const focusedEntity = getFocusedEntity();
+    if (focusedEntity) tooltipElement.html(createEntityTooltipHtml(focusedEntity)).show();
+  });
+  nameElement.on("mouseleave", function () { tooltipElement.hide(); });
+  nameElement.on("click", function () {
+    const focusedEntity = getFocusedEntity();
+    tooltipElement.hide();
+    if (focusedEntity) openEntityMenu(focusedEntity, nameElement);
+  });
+  banner.find(".entity-focus-close").on("click", endEntityFocus);
+
+  $(map.getContainer()).append(banner);
+  L.DomEvent.disableClickPropagation(banner[0]);
+  L.DomEvent.disableScrollPropagation(banner[0]);
+  return banner;
+}
+
+
+function showEntityFocusBanner() {
+  const focusedEntity = getFocusedEntity();
+  if (!focusedEntity) return;
+
+  const banner = $("#entity-focus-banner").length ? $("#entity-focus-banner") : buildEntityFocusBanner();
+  banner.find(".entity-focus-name").text(focusedEntity.name || focusedEntity.entity_name);
+  banner.find(".entity-focus-tooltip").hide();
+  banner.show();
 }
 
 
@@ -1576,6 +1705,8 @@ async function loadSavedMapState() {
       linkStyle = normalizeLinkStyle(res.global_settings.link_style);
       zoomScaleEnabled = res.global_settings.zoom_scale_enabled ?? true;
       zoomScaleStepPercent = normalizeZoomScaleStep(res.global_settings.zoom_scale_step);
+      entityFocusZoom = normalizeEntityFocusZoom(res.global_settings.entity_focus_zoom);
+      focusIconReturnZoom = normalizeFocusIconReturnZoom(res.global_settings.focus_icon_return_zoom);
       targetMinZoom = normalizeRelatedIconMinZoom(res.global_settings.target_min_zoom);
       sourceMinZoom = normalizeRelatedIconMinZoom(res.global_settings.source_min_zoom);
       applyIconZoomScale();
@@ -1708,6 +1839,8 @@ function saveCurrentMapState() {
       link_style: linkStyle,
       zoom_scale_enabled: zoomScaleEnabled,
       zoom_scale_step: zoomScaleStepPercent,
+      entity_focus_zoom: entityFocusZoom,
+      focus_icon_return_zoom: focusIconReturnZoom,
       target_min_zoom: targetMinZoom,
       source_min_zoom: sourceMinZoom,
       ...getAreaSettingsToSave()
@@ -1831,6 +1964,8 @@ function openSettingsModal(shouldPersistState = true) {
   $("#enable-zoom-scale").prop("checked", zoomScaleEnabled);
   $("#zoom-scale-step-input").val(zoomScaleStepPercent);
   $("#zoom-scale-step-input").prop("disabled", !zoomScaleEnabled);
+  $("#entity-focus-zoom-input").val(entityFocusZoom);
+  $("#focus-icon-return-zoom-input").val(focusIconReturnZoom);
   $("#target-min-zoom-input").val(targetMinZoom);
   $("#source-min-zoom-input").val(sourceMinZoom);
   fillAreaSettingsForm();
@@ -2639,6 +2774,8 @@ async function applyGlobalSettings() {
   const newLinkStyle = normalizeLinkStyle($("#link-style-select").val());
   const newZoomScaleEnabled = $("#enable-zoom-scale").is(":checked");
   const newZoomScaleStep = normalizeZoomScaleStep($("#zoom-scale-step-input").val());
+  const newEntityFocusZoom = normalizeEntityFocusZoom($("#entity-focus-zoom-input").val());
+  const newFocusIconReturnZoom = normalizeFocusIconReturnZoom($("#focus-icon-return-zoom-input").val());
   const newTargetMinZoom = normalizeRelatedIconMinZoom($("#target-min-zoom-input").val());
   const newSourceMinZoom = normalizeRelatedIconMinZoom($("#source-min-zoom-input").val());
   const areaSettingsChanged = applyAreaSettingsFromForm();
@@ -2648,6 +2785,8 @@ async function applyGlobalSettings() {
   $("#link-weight-input").val(newLinkWeight);
   $("#link-style-select").val(newLinkStyle);
   $("#zoom-scale-step-input").val(newZoomScaleStep);
+  $("#entity-focus-zoom-input").val(newEntityFocusZoom);
+  $("#focus-icon-return-zoom-input").val(newFocusIconReturnZoom);
   $("#target-min-zoom-input").val(newTargetMinZoom);
   $("#source-min-zoom-input").val(newSourceMinZoom);
   saveModalSessionState('settings-modal', null, 'apply-settings');
@@ -2667,8 +2806,9 @@ async function applyGlobalSettings() {
   const linkStyleChanged = (newLinkColor !== linkColor) || (newLinkWeight !== linkWeight) || (newLinkStyle !== linkStyle);
   const zoomScaleChanged = (newZoomScaleEnabled !== zoomScaleEnabled) || (newZoomScaleStep !== zoomScaleStepPercent);
   const relatedMinZoomChanged = (newTargetMinZoom !== targetMinZoom) || (newSourceMinZoom !== sourceMinZoom);
+  const focusZoomChanged = (newEntityFocusZoom !== entityFocusZoom) || (newFocusIconReturnZoom !== focusIconReturnZoom);
 
-  if (!limitChanged && !visibilityChanged && !sizeChanged && !mapLayerChanged && !displaySizeChanged && !linkStyleChanged && !zoomScaleChanged && !relatedMinZoomChanged && !areaSettingsChanged) {
+  if (!limitChanged && !visibilityChanged && !sizeChanged && !mapLayerChanged && !displaySizeChanged && !linkStyleChanged && !zoomScaleChanged && !relatedMinZoomChanged && !focusZoomChanged && !areaSettingsChanged) {
     return;
   }
 
@@ -2677,6 +2817,8 @@ async function applyGlobalSettings() {
   linkStyle = newLinkStyle;
   zoomScaleEnabled = newZoomScaleEnabled;
   zoomScaleStepPercent = newZoomScaleStep;
+  entityFocusZoom = newEntityFocusZoom;
+  focusIconReturnZoom = newFocusIconReturnZoom;
   targetMinZoom = newTargetMinZoom;
   sourceMinZoom = newSourceMinZoom;
   applyIconZoomScale();
@@ -2823,6 +2965,16 @@ function normalizeRelatedIconMinZoom(value) {
 }
 
 
+function normalizeEntityFocusZoom(value) {
+  return clampAreaNumber(value, MIN_ENTITY_FOCUS_ZOOM, MAX_ENTITY_FOCUS_ZOOM, DEFAULT_ENTITY_FOCUS_ZOOM);
+}
+
+
+function normalizeFocusIconReturnZoom(value) {
+  return clampAreaNumber(value, MIN_FOCUS_ICON_RETURN_ZOOM, MAX_FOCUS_ICON_RETURN_ZOOM, DEFAULT_FOCUS_ICON_RETURN_ZOOM);
+}
+
+
 function normalizeZoomScaleStep(value) {
   return clampAreaNumber(value, MIN_ZOOM_SCALE_STEP_PERCENT, MAX_ZOOM_SCALE_STEP_PERCENT, DEFAULT_ZOOM_SCALE_STEP_PERCENT);
 }
@@ -2900,13 +3052,15 @@ function drawInfrastructureLinks() {
   mapEntities.forEach(sourceEntity => {
     // Clean the links_to string (remove leading/trailing spaces and leftover quotes)
     let rawLinks = String(sourceEntity.links_to || "").replace(/['"\[\]]+/g, '').trim();
-    if (!rawLinks) return;
+    if (!rawLinks || sourceEntity.id === focusedEntityId) return;
 
     const targets = rawLinks.split(',').map(token => token.trim()).filter(token => /^\d+$/.test(token));
 
     targets.forEach(targetToken => {
       const targetNumber = parseInt(targetToken, 10);
       const targetEntity = entityByNumber.get(targetNumber);
+
+      if (targetEntity && targetEntity.id === focusedEntityId) return;
 
       if (targetEntity) {
         const linkEndpoints = getLinkEndpoints(sourceEntity, targetEntity);

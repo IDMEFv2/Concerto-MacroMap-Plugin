@@ -12,6 +12,9 @@ const MAX_AREA_TRANSPARENCY_PERCENT = 100;
 const DEFAULT_AREA_BORDER_WEIGHT = 2;
 const MIN_AREA_BORDER_WEIGHT = 0;
 const MAX_AREA_BORDER_WEIGHT = 50;
+// With the priority option the border has the colour of the alert priority and a black outline on both sides.
+const AREA_OUTLINE_COLOR = "#000000";
+const AREA_OUTLINE_WIDTH = 1;
 const AREA_FILL_PATTERNS = [
   ["solid", "Solid"], ["diagonal", "Ascendant diagonal"], ["cross", "Cross-hatch"], ["dots", "Dots"],
   ["diagonal-opposite", "Descendant diagonal"], ["horizontal", "Horizontal lines"], ["vertical", "Vertical lines"], ["grid", "Grid"]
@@ -27,6 +30,7 @@ let areaSwatchPatternCounter = 0;
 let areaTransparencyPercent = DEFAULT_AREA_TRANSPARENCY_PERCENT;
 let areaBorderWeight = DEFAULT_AREA_BORDER_WEIGHT;
 let showAlertAreas = true;
+let areaBorderByPriority = true;
 let alertAreasGroup = null;
 let alertAreaLayers = new Map();
 let areaStyleByCategory = new Map();
@@ -69,14 +73,51 @@ function normalizeAreaBorderWeight(value) {
 }
 
 
+// An area is three shapes, from bottom to top: fill, black outline, coloured border.
 // Own values of the category win; an empty value uses the general one of Global Settings.
-function buildAreaPathStyle(style) {
-  const borderWeight = style.border ?? areaBorderWeight;
+function getAreaBorderWeight(style) {
+  return style.border ?? areaBorderWeight;
+}
+
+
+// The invisible stroke is as wide as the outline, so that the tooltip also shows on the border.
+function buildAreaFillStyle(style) {
   return {
-    color: style.color,
-    weight: borderWeight,
+    opacity: 0,
+    weight: getAreaBorderWeight(style) + 2 * AREA_OUTLINE_WIDTH,
     fillColor: style.color,
-    fillOpacity: (100 - (style.transparency ?? areaTransparencyPercent)) / 100,
+    fillOpacity: (100 - (style.transparency ?? areaTransparencyPercent)) / 100
+  };
+}
+
+
+function buildAreaBorderStyle(style, borderColor) {
+  const borderWeight = getAreaBorderWeight(style);
+  return {
+    color: borderColor,
+    weight: borderWeight,
+    stroke: borderWeight > 0,
+    fill: false,
+    ...getLineStyleOptions(style.borderStyle, borderWeight)
+  };
+}
+
+
+// Border colour: the alert priority when the option is on (the category colour when the priority is unknown).
+function getAreaBorderColor(style, priority) {
+  if (!areaBorderByPriority) return style.color;
+  return PRIORITY_ICON_COLORS[(priority ?? "").toString().trim().toLowerCase()] || style.color;
+}
+
+
+// Black line over the fill and under the border, wider by AREA_OUTLINE_WIDTH on each side; same dash pattern as the border.
+function buildAreaOutlineStyle(style) {
+  const borderWeight = getAreaBorderWeight(style);
+  return {
+    color: AREA_OUTLINE_COLOR,
+    weight: borderWeight + 2 * AREA_OUTLINE_WIDTH,
+    stroke: areaBorderByPriority && borderWeight > 0,
+    fill: false,
     ...getLineStyleOptions(style.borderStyle, borderWeight)
   };
 }
@@ -179,7 +220,11 @@ function applyAreaFillPattern(layer) {
 
 
 function applyAlertAreasStyle() {
-  alertAreaLayers.forEach(layer => layer.setStyle(buildAreaPathStyle(layer.areaStyle)));
+  alertAreaLayers.forEach(entry => {
+    entry.mainLayer.setStyle(buildAreaFillStyle(entry.areaStyle));
+    entry.outlineLayer.setStyle(buildAreaOutlineStyle(entry.areaStyle));
+    entry.borderLayer.setStyle(buildAreaBorderStyle(entry.areaStyle, getAreaBorderColor(entry.areaStyle, entry.priority)));
+  });
 }
 
 
@@ -197,6 +242,7 @@ function loadAreaSettings(globalSettings) {
   areaTransparencyPercent = normalizeAreaTransparencyPercent(globalSettings.area_transparency);
   areaBorderWeight = normalizeAreaBorderWeight(globalSettings.area_border_weight);
   showAlertAreas = globalSettings.show_alert_areas ?? true;
+  areaBorderByPriority = globalSettings.area_border_by_priority ?? true;
   applyAlertAreasStyle();
   applyAlertAreasVisibility();
 }
@@ -206,13 +252,15 @@ function getAreaSettingsToSave() {
   return {
     area_transparency: areaTransparencyPercent,
     area_border_weight: areaBorderWeight,
-    show_alert_areas: showAlertAreas
+    show_alert_areas: showAlertAreas,
+    area_border_by_priority: areaBorderByPriority
   };
 }
 
 
 function fillAreaSettingsForm() {
   $("#show-alert-areas").prop("checked", showAlertAreas);
+  $("#area-border-by-priority").prop("checked", areaBorderByPriority);
   $("#area-transparency-input").val(areaTransparencyPercent);
   $("#area-border-input").val(areaBorderWeight);
 }
@@ -223,14 +271,17 @@ function applyAreaSettingsFromForm() {
   const newTransparencyPercent = normalizeAreaTransparencyPercent($("#area-transparency-input").val());
   const newBorderWeight = normalizeAreaBorderWeight($("#area-border-input").val());
   const newShowAreas = $("#show-alert-areas").is(":checked");
+  const newBorderByPriority = $("#area-border-by-priority").is(":checked");
   $("#area-transparency-input").val(newTransparencyPercent);
   $("#area-border-input").val(newBorderWeight);
 
-  const styleChanged = newTransparencyPercent !== areaTransparencyPercent || newBorderWeight !== areaBorderWeight;
+  const styleChanged = newTransparencyPercent !== areaTransparencyPercent || newBorderWeight !== areaBorderWeight
+    || newBorderByPriority !== areaBorderByPriority;
   const visibilityChanged = newShowAreas !== showAlertAreas;
   areaTransparencyPercent = newTransparencyPercent;
   areaBorderWeight = newBorderWeight;
   showAlertAreas = newShowAreas;
+  areaBorderByPriority = newBorderByPriority;
 
   if (styleChanged) applyAlertAreasStyle();
   if (visibilityChanged) applyAlertAreasVisibility();
@@ -283,6 +334,12 @@ function buildAreaTooltip(area) {
   categoriesLine.textContent = (area.categories || []).join(", ") || "Unknown category";
   tooltipElement.appendChild(categoriesLine);
 
+  if (area.priority) {
+    const priorityLine = document.createElement("div");
+    priorityLine.textContent = "Priority: " + area.priority;
+    tooltipElement.appendChild(priorityLine);
+  }
+
   if (area.description) {
     const descriptionLine = document.createElement("div");
     descriptionLine.textContent = area.description;
@@ -294,23 +351,31 @@ function buildAreaTooltip(area) {
 
 function buildAreaKey(area, style) {
   const geometry = area.shape === "polygon" ? area.points : [area.center, area.radius_m];
-  return JSON.stringify([area.alert_id, area.shape, geometry, style]);
+  return JSON.stringify([area.alert_id, area.shape, geometry, style, area.priority]);
 }
 
 
-function createAreaLayer(area, style) {
-  const pathOptions = { pane: ALERT_AREAS_PANE, ...buildAreaPathStyle(style) };
-
-  const layer = area.shape === "polygon"
+function createAreaShape(area, pathOptions) {
+  return area.shape === "polygon"
     ? L.polygon(area.points, pathOptions)
     : L.circle(area.center, { ...pathOptions, radius: area.radius_m });
-
-  layer.areaStyle = style;
-  layer.bindTooltip(buildAreaTooltip(area), { sticky: true });
-  layer.on("add", () => applyAreaFillPattern(layer));
-  return layer;
 }
 
+
+// Only the fill shape is interactive (tooltip); the outline and the border let the mouse through.
+function createAreaLayer(area, style) {
+  const mainLayer = createAreaShape(area, { pane: ALERT_AREAS_PANE, ...buildAreaFillStyle(style) });
+  const outlineLayer = createAreaShape(area, { pane: ALERT_AREAS_PANE, interactive: false, ...buildAreaOutlineStyle(style) });
+  const borderLayer = createAreaShape(area, { pane: ALERT_AREAS_PANE, interactive: false, ...buildAreaBorderStyle(style, getAreaBorderColor(style, area.priority)) });
+
+  mainLayer.areaStyle = style;
+  mainLayer.bindTooltip(buildAreaTooltip(area), { sticky: true });
+  mainLayer.on("add", () => applyAreaFillPattern(mainLayer));
+
+  const areaGroup = L.layerGroup([mainLayer, outlineLayer, borderLayer]);
+  Object.assign(areaGroup, { mainLayer, outlineLayer, borderLayer, areaStyle: style, priority: area.priority });
+  return areaGroup;
+}
 
 // Same approach as the drones: areas no longer returned are removed, new ones are added on top.
 function syncAlertAreas(areas) {

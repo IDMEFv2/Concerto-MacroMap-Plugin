@@ -1,9 +1,10 @@
 "use strict";
 
-// Polygon drawing tool: points clicked on the map, copied as an IDMEFv2 Target.Polygon text.
+// Drawing tool: a single point or a polygon clicked on the map, copied as IDMEFv2 text; the mode ends when the figure is closed.
 
 const POLYGON_CLOSE_DISTANCE_PX = 12;
 const MIN_POLYGON_POINTS = 3;
+const SINGLE_POINT_COUNT = 1;
 const POLYGON_MESSAGE_DURATION_MS = 3500;
 const POLYGON_DRAW_PANE_Z_INDEX = 450;
 const POLYGON_POINT_RADIUS = 5;
@@ -12,7 +13,6 @@ const POLYGON_POINT_STYLE = { pane: "polygonDrawPane", radius: POLYGON_POINT_RAD
 const POLYGON_FIRST_POINT_READY_COLOR = "#ffd966";
 const POLYGON_LINE_STYLE = { pane: "polygonDrawPane", color: "#d35400", weight: 3, interactive: false };
 const POLYGON_GUIDE_STYLE = { pane: "polygonDrawPane", color: "#d35400", weight: 2, dashArray: "6, 6", interactive: false };
-const POLYGON_CLOSED_STYLE = { pane: "polygonDrawPane", color: "#d35400", weight: 3, fillColor: "#d35400", fillOpacity: 0.15, interactive: false };
 
 const polygonDrawing = {
   active: false,
@@ -21,7 +21,6 @@ const polygonDrawing = {
   pointMarkers: [],
   outline: null,
   guide: null,
-  closedPolygon: null,
   messageElement: null,
   messageTimer: null,
   escapeListenerAdded: false
@@ -60,7 +59,7 @@ function startPolygonDrawing() {
 }
 
 
-// Leaving the mode removes everything drawn, the closed polygon included.
+// Leaving the mode removes everything drawn.
 function stopPolygonDrawing() {
   if (!polygonDrawing.active) return;
   clearPolygonDrawing();
@@ -84,20 +83,18 @@ function clearPolygonDrawing() {
   polygonDrawing.pointMarkers = [];
   polygonDrawing.outline = null;
   polygonDrawing.guide = null;
-  polygonDrawing.closedPolygon = null;
 }
 
 
-// The closed polygon stays visible until a new one is started.
-function removeClosedPolygon() {
-  if (!polygonDrawing.closedPolygon) return;
-  polygonDrawing.layers.removeLayer(polygonDrawing.closedPolygon);
-  polygonDrawing.closedPolygon = null;
+// A figure can be closed with one point or with at least three.
+function canCloseDrawing() {
+  const pointCount = polygonDrawing.points.length;
+  return pointCount === SINGLE_POINT_COUNT || pointCount >= MIN_POLYGON_POINTS;
 }
 
 
 function isNearFirstPolygonPoint(latlng) {
-  if (polygonDrawing.points.length < MIN_POLYGON_POINTS) return false;
+  if (polygonDrawing.points.length === 0) return false;
   const firstPoint = map.latLngToContainerPoint(polygonDrawing.points[0]);
   return distanceInPixels(map.latLngToContainerPoint(latlng), firstPoint) <= POLYGON_CLOSE_DISTANCE_PX;
 }
@@ -118,15 +115,15 @@ function handlePolygonMapClick(event) {
   if (!polygonDrawing.active) return;
   const latlng = event.latlng.wrap();
   if (isNearFirstPolygonPoint(latlng)) {
-    closePolygonAndCopy();
+    if (canCloseDrawing()) closeDrawingAndCopy();
+    else showPolygonMessage("Add a third point to close the polygon");
     return;
   }
-  if (polygonDrawing.points.length === 0) removeClosedPolygon();
   addPolygonPoint(latlng);
 }
 
 
-// Guide line from the last point to the cursor; the first point grows when a click would close the polygon.
+// Guide line from the last point to the cursor; the first point grows when a click would close the figure.
 function handlePolygonMouseMove(event) {
   if (!polygonDrawing.active || polygonDrawing.points.length === 0) return;
   const latlng = event.latlng.wrap();
@@ -136,23 +133,24 @@ function handlePolygonMouseMove(event) {
   } else {
     polygonDrawing.guide = L.polyline([lastPoint, latlng], POLYGON_GUIDE_STYLE).addTo(polygonDrawing.layers);
   }
-  const readyToClose = isNearFirstPolygonPoint(latlng);
+  const readyToClose = canCloseDrawing() && isNearFirstPolygonPoint(latlng);
   polygonDrawing.pointMarkers[0].setRadius(readyToClose ? POLYGON_FIRST_POINT_READY_RADIUS : POLYGON_POINT_RADIUS);
   polygonDrawing.pointMarkers[0].setStyle({ fillColor: readyToClose ? POLYGON_FIRST_POINT_READY_COLOR : POLYGON_POINT_STYLE.fillColor });
 }
 
 
-async function closePolygonAndCopy() {
+// The drawing disappears and the mode ends as soon as the figure is closed.
+async function closeDrawingAndCopy() {
   const points = polygonDrawing.points.slice();
-  clearPolygonDrawing();
-  polygonDrawing.closedPolygon = L.polygon(points, POLYGON_CLOSED_STYLE).addTo(polygonDrawing.layers);
+  const figureName = points.length === SINGLE_POINT_COUNT ? "Point" : "Polygon";
+  stopPolygonDrawing();
 
   try {
-    await copyTextToClipboard(formatPolygon(points));
-    showPolygonMessage("Polygon copied: " + points.length + " points");
+    await copyTextToClipboard(formatDrawing(points));
+    showPolygonMessage(figureName + " copied" + (points.length === SINGLE_POINT_COUNT ? "" : ": " + points.length + " points"));
   } catch (error) {
-    console.error("Polygon copy failed", error);
-    showPolygonMessage("The polygon could not be copied");
+    console.error("Copy of the drawing failed", error);
+    showPolygonMessage("The " + figureName.toLowerCase() + " could not be copied");
   }
 }
 
