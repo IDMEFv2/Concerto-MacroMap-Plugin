@@ -1,3 +1,12 @@
+# File: setup.py
+#
+# Purpose: packaging of the Macro Map plugin (prewikka-apps-macro_map). It declares the entry points for the
+# Prewikka view (Macro_Map) and for the database update scripts (macro_map.sql, currently without scripts), and
+# the data files shipped with the package (templates, CSS, JS, sample CSV presets, flags and default icons).
+# conf: the plugin version is set here (version=) and is shown in the page by templates/macro_map.mak.
+#
+# Functions: none (only the setup() call).
+
 from setuptools import setup, find_packages
 
 setup(name="prewikka-apps-macro_map",

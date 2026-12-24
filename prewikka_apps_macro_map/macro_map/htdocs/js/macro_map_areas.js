@@ -1,10 +1,87 @@
+/*
+ * File: macro_map_areas.js
+ *
+ * Purpose: alert areas of the Macro Map: the polygons and circles of the IDMEFv2 Target.Polygon and Target.Circle
+ * fields, drawn in their own pane below markers and links. It builds the style of each area (fill colour per
+ * category, pattern, transparency, border thickness, style and colour, also by alert priority), keeps the layers in
+ * sync with the alerts, fills the Alert Areas fields of Global Settings and runs the Areas Configuration window.
+ *
+ * Loaded by templates/macro_map.mak fifth, after macro_map_related_icons.js and before macro_map_draw.js and
+ * macro_map.js, which call its functions. It uses at call time: Leaflet, the global map, PRIORITY_ICON_COLORS
+ * (macro_map_utils.js) and the backend routes of views_areas.py.
+ *
+ * Comments in this file: "conf:" marks a value that is changed only in the code, "ui:" a variable that the user
+ * changes from the interface (the comment says where).
+ *
+ * Functions, grouped by area (inside a group, in the order of the file):
+ *
+ *   --- Pane and visibility ---
+ *   createAlertAreasPane              - Creates the areas pane at z-index 450 and the layer group, then applies the visibility setting.
+ *   applyAlertAreasVisibility         - Adds or removes the areas group from the map according to the show-areas setting.
+ *
+ *   --- Style building ---
+ *   clampAreaNumber                   - Parses an integer and clamps it to the given bounds, or returns the fallback if not a number.
+ *   getAreaBorderWeight               - Returns the category's own border thickness, or the general one when it is empty.
+ *   buildAreaFillStyle                - Builds the Leaflet style of the fill shape: invisible stroke, category colour, opacity from transparency.
+ *   buildAreaBorderStyle              - Builds the style of the coloured border: colour, weight, no fill, dash and cap from the border style.
+ *   getAreaBorderColor                - Returns the priority colour when the option is on and the priority is known, else the category colour.
+ *   buildAreaOutlineStyle             - Builds the black outline style, wider than the border; drawn only with the priority option on.
+ *   getLineStyleOptions               - Returns dashArray and lineCap for a line style; shared by area borders and links.
+ *   getAreaDashArray                  - Returns the dash pattern for dashed or dotted lines scaled on thickness, null for solid.
+ *   applyAlertAreasStyle              - Restyles fill, outline and border layers of every drawn area from the current settings.
+ *
+ *   --- Fill patterns ---
+ *   createAreaPatternElement          - Builds an SVG pattern element (lines or dots) for a fill pattern name and colour.
+ *   ensureAreaFillPattern             - Adds to the SVG defs the pattern for a name and colour if missing, and returns its id.
+ *   applyAreaFillPattern              - Sets the pattern as inline fill on the area path, or removes it for solid fills.
+ *
+ *   --- Settings (Global Settings) ---
+ *   normalizeAreaTransparencyPercent  - Normalizes a transparency value to 0-100, using the default when invalid.
+ *   normalizeAreaBorderWeight         - Normalizes a border thickness to 0-50, using the default when invalid.
+ *   loadAreaSettings                  - Loads the area settings from the saved global settings and applies style and visibility.
+ *   getAreaSettingsToSave             - Returns the area settings object to include in the global settings payload.
+ *   fillAreaSettingsForm              - Fills the Global Settings form fields with the current area settings.
+ *   applyAreaSettingsFromForm         - Reads and normalizes the form, applies style/visibility changes, returns whether anything changed.
+ *
+ *   --- Data and sync ---
+ *   loadAreaColors                    - Fetches categories, defaults and configured colours from the server and builds the style map.
+ *   areaEntryToStyle                  - Converts a server colour entry into a style object with defaults for pattern and border style.
+ *   pickAreaStyle                     - Picks the style of the first alert category with a colour, else the unassigned colour style, else null.
+ *   buildAreaTooltip                  - Builds the area tooltip (categories, priority, description) with DOM nodes and textContent.
+ *   buildAreaKey                      - Builds a JSON key from alert id, shape, geometry, style and priority to detect changed areas.
+ *   createAreaShape                   - Creates a Leaflet polygon or circle for an area with the given path options.
+ *   createAreaLayer                   - Creates the group of fill, outline and border layers with tooltip and pattern handler.
+ *   syncAlertAreas                    - Removes areas no longer returned and adds new ones, comparing by area key.
+ *   refreshAlertAreas                 - Fetches the alert areas for the given dates and synchronizes the map; logs errors.
+ *
+ *   --- Areas Configuration modal ---
+ *   areaEntryToRow                    - Converts a server colour entry into a modal row with the isNew flag off.
+ *   buildAreaRowsFromEntries          - Builds modal rows from the entries that have a colour.
+ *   getAreaRowOrigin                  - Labels a row New, Default (same as packaged values) or Custom.
+ *   buildAreaOptionSelect             - Builds a select element from value-label pairs with the selected value and a title.
+ *   buildAreaNumberInput              - Builds a number input whose placeholder is the general value used when empty.
+ *   parseAreaStyleNumber              - Parses a per-category number, clamped to bounds, or null when empty or invalid.
+ *   renderAreaSwatch                  - Draws the row preview as an SVG with fill, pattern and border, replacing the previous one.
+ *   updateAreaOriginChip              - Updates the origin chip text and CSS classes (Custom, New) of a row.
+ *   buildAreaColorRow                 - Builds the DOM row of a category: select, colour, numbers, selects, origin chip, remove button.
+ *   updateAreaColorsSummary           - Updates the row count, the note and the Save button state of the modal.
+ *   renderAreaColorRows               - Rebuilds the list of rows keeping the scroll position, and makes selects searchable.
+ *   openAreaColorsModal               - Reloads the colours, renders the rows and shows the Areas Configuration modal.
+ *   closeAreaColorsModal              - Hides the Areas Configuration modal and the modal mask.
+ *   addAreaColorRow                   - Adds an empty new row with the default new colour and scrolls the list to the bottom.
+ *   restoreDefaultAreaColors          - Replaces the rows with the packaged default colours; applied only after Save.
+ *   saveAreaColorRows                 - Posts the rows to the server, reloads colours, closes the modal and refreshes the areas.
+ *   getAreaRowFromElement             - Returns the row object matching the DOM element via its data-index.
+ */
 "use strict";
 
 // Alert areas (IDMEFv2 Target.Polygon / Target.Circle) drawn below markers and links.
 
 // Between overlayPane (400) and shadowPane (500, links), so entity tooltips win over areas.
 const ALERT_AREAS_PANE = "alertAreasPane";
+// conf: pane z-index 450: between overlayPane (400) and links pane (500)
 const ALERT_AREAS_PANE_Z_INDEX = 450;
+// conf: default, minimum and maximum of the area transparency percent and of the border thickness
 const DEFAULT_AREA_TRANSPARENCY_PERCENT = 0;
 // Only technical bounds: the user chooses the value, the defaults are just a good starting point.
 const MIN_AREA_TRANSPARENCY_PERCENT = 0;
@@ -13,23 +90,31 @@ const DEFAULT_AREA_BORDER_WEIGHT = 2;
 const MIN_AREA_BORDER_WEIGHT = 0;
 const MAX_AREA_BORDER_WEIGHT = 50;
 // With the priority option the border has the colour of the alert priority and a black outline on both sides.
+// conf: colour of the black outline around the border
 const AREA_OUTLINE_COLOR = "#000000";
 const AREA_OUTLINE_WIDTH = 1;
+// conf: fill pattern choices offered in the modal
 const AREA_FILL_PATTERNS = [
   ["solid", "Solid"], ["diagonal", "Ascendant diagonal"], ["cross", "Cross-hatch"], ["dots", "Dots"],
   ["diagonal-opposite", "Descendant diagonal"], ["horizontal", "Horizontal lines"], ["vertical", "Vertical lines"], ["grid", "Grid"]
 ];
+// conf: border style choices offered in the modal
 const AREA_BORDER_STYLES = [["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]];
 const AREA_SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+// conf: pattern tile size in pixels (8)
 const AREA_PATTERN_TILE_SIZE = 8;
 const AREA_SWATCH_WIDTH = 48;
 const AREA_SWATCH_HEIGHT = 34;
 const AREA_SWATCH_MAX_BORDER = 6;
 let areaSwatchPatternCounter = 0;
 
+// ui: Global Settings > Alert Areas > Area transparency
 let areaTransparencyPercent = DEFAULT_AREA_TRANSPARENCY_PERCENT;
+// ui: Global Settings > Alert Areas > Area border thickness
 let areaBorderWeight = DEFAULT_AREA_BORDER_WEIGHT;
+// ui: Global Settings > Show alert areas
 let showAlertAreas = true;
+// ui: Global Settings > Alert Areas > Area border colour by alert priority
 let areaBorderByPriority = true;
 let alertAreasGroup = null;
 let alertAreaLayers = new Map();
@@ -41,6 +126,7 @@ let areaColorEntries = [];
 let areaColorRows = [];
 let areaColorsSaving = false;
 
+// conf: colour given to a newly added category row
 const NEW_AREA_ROW_COLOR = "#3498DB";
 
 
@@ -106,6 +192,7 @@ function buildAreaBorderStyle(style, borderColor) {
 // Border colour: the alert priority when the option is on (the category colour when the priority is unknown).
 function getAreaBorderColor(style, priority) {
   if (!areaBorderByPriority) return style.color;
+  // conf: priority border colours come from PRIORITY_ICON_COLORS
   return PRIORITY_ICON_COLORS[(priority ?? "").toString().trim().toLowerCase()] || style.color;
 }
 
@@ -128,13 +215,16 @@ function buildAreaOutlineStyle(style) {
 function getLineStyleOptions(lineStyle, lineWeight) {
   return {
     dashArray: getAreaDashArray(lineStyle, lineWeight),
+    // conf: dashed lines use butt caps, others round
     lineCap: lineStyle === "dashed" ? "butt" : "round"
   };
 }
 
 
 function getAreaDashArray(borderStyle, borderWeight) {
+  // conf: dash lengths scale with thickness: minimum 8 dash, 6 gap
   if (borderStyle === "dashed") return `${Math.max(borderWeight * 4, 8)} ${Math.max(borderWeight * 3, 6)}`;
+  // conf: dotted lines: dot of length 1, gap at least 4
   if (borderStyle === "dotted") return `1 ${Math.max(borderWeight * 2, 4)}`;
   return null;
 }
@@ -157,6 +247,7 @@ function createAreaPatternElement(patternName, color, patternId) {
   switch (patternName) {
     case "diagonal":
       pattern.setAttribute("patternTransform", "rotate(45)");
+      // conf: pattern line widths (2 or 3 px) are fixed in code
       addLine(middle, 0, middle, AREA_PATTERN_TILE_SIZE, 3);
       break;
     case "diagonal-opposite":
@@ -180,6 +271,7 @@ function createAreaPatternElement(patternName, color, patternId) {
       break;
     default: {
       const dot = document.createElementNS(AREA_SVG_NAMESPACE, "circle");
+      // conf: pattern dot radius (2 px)
       Object.entries({ cx: middle, cy: middle, r: 2, fill: color }).forEach(([name, value]) => dot.setAttribute(name, value));
       pattern.appendChild(dot);
     }
@@ -369,6 +461,7 @@ function createAreaLayer(area, style) {
   const borderLayer = createAreaShape(area, { pane: ALERT_AREAS_PANE, interactive: false, ...buildAreaBorderStyle(style, getAreaBorderColor(style, area.priority)) });
 
   mainLayer.areaStyle = style;
+  // conf: area tooltip is sticky (follows the mouse)
   mainLayer.bindTooltip(buildAreaTooltip(area), { sticky: true });
   mainLayer.on("add", () => applyAreaFillPattern(mainLayer));
 

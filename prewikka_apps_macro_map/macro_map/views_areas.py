@@ -1,3 +1,35 @@
+# File: macro_map/views_areas.py
+#
+# Purpose: alert areas. AreasViewMixin (part of macroMapView) reads and saves the area colours per category (packaged
+# defaults and custom ones per user, validated), and parse_polygon / parse_circle turn the IDMEFv2 Target.Polygon and
+# Target.Circle values into shapes. Routes used by htdocs/js/macro_map_api.js.
+#
+# Comments in this file: "conf:" marks a value that is changed only in the code.
+#
+# Functions and routes, grouped by area (inside a group, in the order of the file):
+#
+#   --- Validation helpers ---
+#   _in_range_integer                         - Returns the value if it is a non-bool int within [minimum, maximum], else None.
+#   _style_from_entry                         - Builds the style dict (transparency, border, fill pattern, border style) from an entry, falling back to defaults.
+#
+#   --- Geometry parsing ---
+#   _parse_coordinate_pair                    - Parses 'lat,lon' into [lat, lon]; None if malformed, non-finite or outside WGS 84 range.
+#   parse_polygon                             - Parses an IDMEFv2 Polygon string (whitespace-separated pairs, >=4, closed) into a list of points or None.
+#   parse_circle                              - Parses 'lat,lon radius_km' into {center, radius_m}; None if malformed or radius <= 0.
+#
+#   --- Area colour storage ---
+#   AreasViewMixin._load_area_default_data    - Reads the packaged area_color_defaults.json; None if unreadable or not a dict.
+#   AreasViewMixin._read_custom_area_colors   - Reads the user's area_colors.json list; empty list if user unknown, file missing or invalid.
+#   AreasViewMixin._get_merged_area_colors    - Merges default and custom entries per category, ignoring categories not in the vocabulary.
+#   AreasViewMixin._write_custom_area_colors  - Writes the custom colours JSON atomically (temp file + replace) in the user folder; raises OSError if no user.
+#   AreasViewMixin._validate_area_color_rows  - Validates posted rows (category, #RRGGBB colour, style ranges) and returns {category: style} or an error message.
+#   AreasViewMixin._build_custom_area_colors  - Computes only the differences from defaults: changed rows, new categories and hidden defaults (empty colour).
+#
+#   --- Routes ---
+#   AreasViewMixin.save_area_colors           - POST /macro_map/save_area_colors: validates 'rows' JSON and saves the user's custom colours; returns status success/error.
+#   AreasViewMixin.get_area_colors            - GET /macro_map/get_area_colors: returns alert categories, unassigned colour, merged colours and defaults.
+
+
 import json
 import math
 import os
@@ -11,13 +43,20 @@ from prewikka import view
 from .idmef_schema import get_category_vocabulary
 from .views_state import UNRECOGNISED_USER_ERROR
 
+# conf: per-user file name of the custom area colours: area_colors.json
 AREA_COLORS_FILE = "area_colors.json"
+# conf: accepted area colour format: #RRGGBB hex
 AREA_COLOR_PATTERN = re.compile(r"^#[0-9A-Fa-f]{6}$")
 # Only technical bounds: transparency is a percentage; the border maximum just keeps absurd values out.
+# conf: allowed transparency range: 0-100 percent
 MIN_AREA_TRANSPARENCY_PERCENT, MAX_AREA_TRANSPARENCY_PERCENT = 0, 100
+# conf: allowed border thickness range: 0-50
 MIN_AREA_BORDER_WEIGHT, MAX_AREA_BORDER_WEIGHT = 0, 50
+# conf: allowed fill patterns: solid, diagonal, diagonal-opposite, cross, dots, horizontal, vertical, grid
 AREA_FILL_PATTERNS = ("solid", "diagonal", "diagonal-opposite", "cross", "dots", "horizontal", "vertical", "grid")
+# conf: allowed border styles: solid, dashed, dotted
 AREA_BORDER_STYLES = ("solid", "dashed", "dotted")
+# conf: error response returned when the IDMEFv2 schema categories cannot be read
 CATEGORIES_NOT_READABLE_ERROR = {"status": "error", "message": "IDMEFv2 schema not readable."}
 
 
@@ -81,6 +120,7 @@ def parse_circle(circle_text):
 class AreasViewMixin(object):
     def _load_area_default_data(self):
         """Packaged default colours as a dict, None if the file is unreadable."""
+        # conf: packaged defaults file: htdocs/assets/area_color_defaults.json
         defaults_path = pkg_resources.resource_filename(__name__, "htdocs/assets/area_color_defaults.json")
         try:
             with open(defaults_path, "r", encoding="utf-8") as defaults_file:
@@ -125,6 +165,7 @@ class AreasViewMixin(object):
         file_descriptor, temporary_path = tempfile.mkstemp(dir=user_dir, suffix=".tmp")
         with os.fdopen(file_descriptor, "w", encoding="utf-8") as temporary_file:
             json.dump(custom_colors, temporary_file, ensure_ascii=False)
+        # conf: permissions of the saved colours file: 0o666 (world-writable)
         os.chmod(temporary_path, 0o666)
         os.replace(temporary_path, os.path.join(user_dir, AREA_COLORS_FILE))
 
@@ -194,6 +235,7 @@ class AreasViewMixin(object):
         except ValueError:
             return {"status": "error", "message": "Invalid rows."}
 
+        # conf: valid area categories come from the schema 'alert' vocabulary
         categories = get_category_vocabulary("alert")
         if not categories:
             return dict(CATEGORIES_NOT_READABLE_ERROR)

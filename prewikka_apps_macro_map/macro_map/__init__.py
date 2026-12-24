@@ -1,3 +1,12 @@
+# File: macro_map/__init__.py
+#
+# Purpose: registers the Macro Map plugin in Prewikka. The Macro_Map class below is the plugin entry point
+# (setup.py, entry point "prewikka.views") and exposes the view macroMapView from macro_map.py. The commented
+# plugin_database_* lines are kept for a future database version (see sql/install.py).
+#
+# Classes:
+#   Macro_Map  - Prewikka plugin descriptor: name, author, version (from prewikka.version), description and views.
+
 from prewikka import pluginmanager, version
 
 from .macro_map import macroMapView

@@ -1,8 +1,56 @@
+/*
+ * File: macro_map_related_icons.js
+ *
+ * Purpose: Source and Target markers of the Macro Map. It reads their positions from the alert rows, creates and
+ * updates the markers linked to an entity (Sources) and the independent Targets, draws the position history, and
+ * applies visibility by zoom and the Global Settings (show sources, show targets, history, past positions) and
+ * the tooltips with time, location and distance.
+ *
+ * Loaded by templates/macro_map.mak fourth, after macro_map_api.js and before macro_map_areas.js. The state
+ * variables it reads (sourceMinZoom, targetMinZoom, allDronesVisible, allTargetsVisible, showHistory,
+ * showTargetHistory, past_positions_limit) are declared and described in macro_map.js.
+ *
+ * Comments in this file: "conf:" marks a value that is changed only in the code.
+ * In the code "drone" and "vid" are old names of Source markers; the Target tooltips use the same CSS class.
+ *
+ * Functions, grouped by area (inside a group, in the order of the file):
+ *
+ *   --- Configuration ---
+ *   getRelatedIconConfig               - Builds color, size, history opacity and minimum zoom for a Source or Target marker; null for unknown types.
+ *
+ *   --- Alert data extraction ---
+ *   getAlertElements                   - Splits an alert's id, category and GeoLocation lists into one Source/Target entry each, dropping incomplete or misaligned ones.
+ *   extractLatestDronesFromAlerts      - Groups alert Source positions by id, sorts by time, keeps the last N+1 and flags the latest.
+ *   extractLatestTargetsFromAlerts     - Groups alert Target positions by id, sorts by time, keeps the last N+1 and flags the latest.
+ *
+ *   --- Marker lifecycle (entity-linked Sources) ---
+ *   syncRelatedIconsFromAlerts         - Rebuilds an entity's Source markers and dashed history lines from alert rows, removing stale ones.
+ *   removeAllRelatedIcons              - Removes all Source markers and history lines of an entity from the map and empties its lists.
+ *   assignIconFixedColor               - Creates a Leaflet div icon from the stored icon HTML, filled with a fixed color, or a placeholder if missing.
+ *   refreshRelatedMarkersUsingIcons    - Redraws Source/Target markers using icons that were overwritten or deleted, keeping their color and opacity.
+ *   findRelatedByKey                   - Finds an entity's related marker by type and key (id plus timestamp), case-insensitively.
+ *   upsertRelatedMarkerForEntity       - Creates a marker with distance-from-entity tooltip, or restyles the existing one if latest status, icon or priority changed.
+ *
+ *   --- Independent Targets ---
+ *   findIndependentTargetByKey         - Finds an independent Target marker by its id_timestamp key.
+ *   upsertIndependentTargetMarker      - Creates or restyles a Target marker not tied to an entity (tooltip without distance).
+ *   syncIndependentTargets             - Rebuilds independent Target markers and history lines from alert rows, removing those no longer present.
+ *   removeAllIndependentTargets        - Removes all independent Target markers and history lines from the map and resets the lists.
+ *
+ *   --- Visibility and tooltips ---
+ *   updateRelatedIconsVisibility       - On zoom/setting changes, re-applies visibility to every entity's Source markers and to the independent Targets.
+ *   applyRelatedVisibilityForEntity    - Shows/hides an entity's Source markers and history lines by zoom, Show sources and history tracking settings.
+ *   applyIndependentTargetsVisibility  - Shows/hides independent Target markers and lines by zoom, Show targets and target history settings.
+ *   getElementNumberLine               - Returns the 'Position in alert: n of m' tooltip line only for alerts with several Sources/Targets.
+ *   getDroneTooltipContent             - Builds the Source marker tooltip HTML: id, position in alert, time, coordinates and distance from the entity.
+ *   getTargetTooltipContent            - Builds the Target marker tooltip HTML: id, position in alert, time, coordinates and optional distance.
+ */
 "use strict";
 
 // Drone/target related-marker module: extraction from alerts, marker lifecycle, visibility, tooltips.
 
 const RELATED_ICON_DEFAULTS = {
+  // conf: default look of the Source markers (colour, history colour, size, history opacity, history line)
   drone: {
     color: "#000000",
     historyColor: "#888888",
@@ -16,6 +64,7 @@ const RELATED_ICON_DEFAULTS = {
     }
   },
   target: {
+    // conf: default look of the Target markers (colour, history colour, size, history opacity, history line)
     color: "#000000",
     historyColor: "#888888",
     size: 24,
@@ -202,6 +251,7 @@ function removeAllRelatedIcons(entity) {
 
 function assignIconFixedColor(iconType, size, fillColor) {
   const found = dbIcons.find(x => x.class_name === iconType);
+  // conf: fallback icon size (22 px) when no valid size is given
   const finalSize = Number(size) || 22;
 
   if (found) {
@@ -383,6 +433,7 @@ function upsertRelatedMarkerForEntity(entity, relType, sourceId, lat, lng, data,
   if (!existing) {
     const isLatest = data.isLatest;
 
+    // conf: opacity of the latest marker (1.0) and fallback history opacity (0.2)
     const finalOpacity = isLatest ? 1.0 : (cfg.historyOpacity || 0.2);
     const finalColor = resolveRelatedMarkerColor(cfg, isLatest, data.priority);
 
@@ -405,6 +456,7 @@ function upsertRelatedMarkerForEntity(entity, relType, sourceId, lat, lng, data,
     let distStr = "N/A";
     if (map) {
       const dMeters = map.distance([lat, lng], [entity.lat, entity.lng]);
+      // conf: distance shown in km from 1000 m up, otherwise in meters; km with 2 decimals
       distStr = dMeters >= 1000 ? (dMeters / 1000).toFixed(2) + " km" : Math.round(dMeters) + " m";
     }
 
@@ -418,6 +470,7 @@ function upsertRelatedMarkerForEntity(entity, relType, sourceId, lat, lng, data,
     const tooltipContent = relType === "target"
       ? getTargetTooltipContent(tooltipData)
       : getDroneTooltipContent(tooltipData);
+    // conf: Source and Target tooltip placement (above the marker, 10 px offset) and CSS class
     marker.bindTooltip(tooltipContent, {
       direction: 'top',
       offset: [0, -10],
@@ -485,6 +538,7 @@ function upsertIndependentTargetMarker(sourceId, lat, lng, data) {
   if (!existing) {
     const isLatest = data.isLatest;
 
+    // conf: opacity of the latest Target marker (1.0) and fallback history opacity (0.2)
     const finalOpacity = isLatest ? 1.0 : (cfg.historyOpacity || 0.2);
     const finalColor = resolveRelatedMarkerColor(cfg, isLatest, data.priority);
 
@@ -505,6 +559,7 @@ function upsertIndependentTargetMarker(sourceId, lat, lng, data) {
     }
 
     const tooltipContent = getTargetTooltipContent({ ...data, lat, lng });
+    // conf: independent Target tooltip placement (above the marker, 10 px offset) and CSS class
     marker.bindTooltip(tooltipContent, {
       direction: 'top',
       offset: [0, -10],
@@ -676,11 +731,11 @@ function getDroneTooltipContent(data) {
 
   return `
         <div class="drone-tooltip" style="text-align:left;">
-            <b>Source ID:</b> ${data.sourceId || "Unknown"}<br/>
+            <b>Source ID:</b> ${escapeHtml(data.sourceId || "Unknown")}<br/>
             ${getElementNumberLine(data)}
-            <b>Time:</b> ${data.start_time || "N/A"}<br/>
+            <b>Time:</b> ${escapeHtml(data.start_time || "N/A")}<br/>
             <b>Location:</b> ${data.lat?.toFixed(5)}, ${data.lng?.toFixed(5)}<br/>
-            <b>Distance:</b> ${data.distance || "N/A"}<br/>
+            <b>Distance:</b> ${escapeHtml(data.distance || "N/A")}<br/>
         </div>
     `;
 }
@@ -689,13 +744,13 @@ function getDroneTooltipContent(data) {
 function getTargetTooltipContent(data) {
   if (!data) return "";
 
-  const distanceLine = data.distance ? `<b>Distance:</b> ${data.distance}<br/>` : "";
+  const distanceLine = data.distance ? `<b>Distance:</b> ${escapeHtml(data.distance)}<br/>` : "";
 
   return `
         <div class="drone-tooltip" style="text-align:left;">
-            <b>Target ID:</b> ${data.sourceId || "Unknown"}<br/>
+            <b>Target ID:</b> ${escapeHtml(data.sourceId || "Unknown")}<br/>
             ${getElementNumberLine(data)}
-            <b>Time:</b> ${data.start_time || "N/A"}<br/>
+            <b>Time:</b> ${escapeHtml(data.start_time || "N/A")}<br/>
             <b>Location:</b> ${data.lat?.toFixed(5)}, ${data.lng?.toFixed(5)}<br/>
             ${distanceLine}
         </div>

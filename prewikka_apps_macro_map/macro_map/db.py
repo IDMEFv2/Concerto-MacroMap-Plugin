@@ -1,3 +1,36 @@
+# File: macro_map/db.py
+#
+# Purpose: reads and checks the CSV of the entities (use cases). MacroMapDatabase.parse_assets_csv validates every
+# row (required and optional columns, GeoLocation, positions, zoom, links) and returns the list of entities for the
+# map or the error message. Nothing is stored in a database here.
+#
+# Comments in this file: "conf:" marks a value that is changed only in the code.
+#
+# Functions and routes, grouped by area (inside a group, in the order of the file):
+#
+#   --- Public API ---
+#   MacroMapDatabase.save_assets_on_db           - Validate the CSV and return the normalized assets; nothing is persisted yet (despite the name).
+#   MacroMapDatabase.validate_assets             - Parse and validate the CSV, return normalized assets and ignored columns or raise a user error.
+#
+#   --- CSV parsing ---
+#   MacroMapDatabase._parse_csv                  - Parse ';'-separated CSV text into a stripped header and non-empty row dicts.
+#   MacroMapDatabase._normalize_row              - Convert a validated CSV row into the asset dict used by the map, applying defaults.
+#
+#   --- Row validation ---
+#   MacroMapDatabase._validate_row               - Return the list of error messages of one row, checking every column.
+#   MacroMapDatabase._get_optional_value         - Return a row value or its default from OPTIONAL_DEFAULTS when missing or blank.
+#   MacroMapDatabase._validate_free_text         - Return an error if the value is empty.
+#   MacroMapDatabase._validate_coordinates       - Check GeoLocation format and latitude/longitude ranges.
+#   MacroMapDatabase._validate_int_range         - Return an error if the value is not an integer within min and max.
+#   MacroMapDatabase._validate_directions        - Return an error if the value is not in the allowed directions.
+#   MacroMapDatabase._validate_positive_int      - Return an error if the value is not an integer >= 1.
+#   MacroMapDatabase._validate_non_negative_int  - Return an error if the value is not an integer >= 0.
+#
+#   --- Value parsing ---
+#   MacroMapDatabase._parse_geolocation          - Parse 'lat, lon[, alt]' into floats, or (None, None, None) if invalid.
+#   MacroMapDatabase._as_int                     - Convert a value to int (accepts integer-valued floats), None if not possible.
+
+
 import csv
 import io
 import math
@@ -7,14 +40,18 @@ from typing import Dict, List, Any, Optional
 from prewikka import database, error
 
 
+# conf: allowed directions for AlertPos: Up, Down, Left, Right
 DIRECTIONS_ALLOWED = {"Up", "Down", "Left", "Right"}
+# conf: allowed NamePos values: the directions plus Center
 NAME_POSITIONS_ALLOWED = DIRECTIONS_ALLOWED | {"Center"}
 
 
 class MacroMapDatabase(database.DatabaseHelper):
+    # conf: required CSV columns: Number, EntityName, Location, Nationality, GeoLocation
     REQUIRED_COLUMNS = ["Number", "EntityName", "Location", "Nationality", "GeoLocation"]
 
     # Name is the displayed name; when empty the EntityName is shown.
+    # conf: optional CSV columns with defaults (Name, Icon=Airport, IconSize=32, NamePos=Up, NameZoom=7, AlertPos=Right, AlertZoom=7, LinksTo)
     OPTIONAL_DEFAULTS = {
         "Name": "",
         "Icon": "Airport",
@@ -32,6 +69,7 @@ class MacroMapDatabase(database.DatabaseHelper):
                                 "\"latitude, longitude, altitude\" (decimal degrees with a dot, altitude optional)")
     GEOLOCATION_EXAMPLE = 'Example of a valid GeoLocation: "44.820797, -0.709970" or "44.820797, -0.709970, 120"'
     # IDMEFv2 geolocType: "latitude, longitude[, altitude]", the space after the comma is optional.
+    # conf: regex of a valid GeoLocation: latitude, longitude[, altitude]
     GEOLOCATION_PATTERN = re.compile(
         r"^[-+]?\d+(?:\.\d*)?\s*,\s*[-+]?\d+(?:\.\d*)?(?:\s*,\s*[-+]?\d+(?:\.\d*)?)?$"
     )
@@ -111,6 +149,7 @@ class MacroMapDatabase(database.DatabaseHelper):
             raise error.PrewikkaUserError(_("Operation refused"), message=_("CSV is empty"))
 
         buf = io.StringIO(text)
+        # conf: CSV delimiter: ';'
         reader = csv.DictReader(buf, delimiter=';')
 
         header = reader.fieldnames or []
@@ -175,6 +214,7 @@ class MacroMapDatabase(database.DatabaseHelper):
 
         errors.extend(self._validate_non_negative_int("IconSize", self._get_optional_value(row, "IconSize")))
 
+        # conf: allowed zoom range for NameZoom and AlertZoom: 3..12
         errors.extend(self._validate_int_range("NameZoom", self._get_optional_value(row, "NameZoom"), 3, 12))
         errors.extend(self._validate_int_range("AlertZoom", self._get_optional_value(row, "AlertZoom"), 3, 12))
 

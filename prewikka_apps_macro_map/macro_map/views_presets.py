@@ -1,3 +1,33 @@
+# File: macro_map/views_presets.py
+#
+# Purpose: sample presets and use cases. PresetsViewMixin (part of macroMapView) lists and reads the CSV presets
+# shipped with the plugin, and lists, saves, reads and deletes the use cases (CSV files per user), and uploads a CSV
+# to the entity parser. Routes used by htdocs/js/macro_map.js.
+#
+# Comments in this file: "conf:" marks a value that is changed only in the code.
+#
+# Functions and routes, grouped by area (inside a group, in the order of the file):
+#
+#   --- Preset files ---
+#   PresetsViewMixin._get_presets_dir           - Returns the packaged presets folder htdocs/samples/presets.
+#   PresetsViewMixin._sanitize_preset_filename  - Validates a preset file name (non-empty, no path parts, .csv) or raises a user error.
+#
+#   --- Use case storage ---
+#   PresetsViewMixin._get_usecases_dir          - Returns the user's 'csv' folder (created on demand); None if user unknown.
+#   PresetsViewMixin._clean_usecase_filename    - Returns a safe use case file name (<=120 chars, no path, no leading dot, .csv) or None.
+#   PresetsViewMixin._find_existing_name        - Finds the real file name in a folder matching the name case-insensitively, else None.
+#   PresetsViewMixin._save_usecase              - Saves a CSV in the user folder via temp file; refuses preset name clashes and unconfirmed overwrites.
+#   PresetsViewMixin._resolve_usecase_path      - Returns (safe_name, full path) of a user use case or raises 'Use case not found'.
+#
+#   --- Routes ---
+#   PresetsViewMixin.list_presets               - GET /macro_map/list_presets: lists packaged CSV presets as {filename, display_name}, sorted.
+#   PresetsViewMixin.load_preset                - POST /macro_map/load_preset: returns the CSV text of a packaged preset given 'filename'.
+#   PresetsViewMixin.list_usecases              - GET /macro_map/list_usecases: lists the user's CSV use cases with modification time, newest first.
+#   PresetsViewMixin.load_usecase               - POST /macro_map/load_usecase: returns the CSV text of a user use case given 'filename'.
+#   PresetsViewMixin.delete_usecase             - POST /macro_map/delete_usecase: deletes a user use case file; returns status and filename.
+#   PresetsViewMixin.upload_csv                 - POST /macro_map/upload_csv: validates/imports 'csv_content' into the DB and optionally saves it as a use case.
+
+
 import os
 import pkg_resources
 
@@ -6,11 +36,13 @@ from prewikka import view, error
 
 from .views_state import UNRECOGNISED_USER_ERROR
 
+# conf: maximum use case file name length: 120 characters
 USECASE_MAX_NAME_LENGTH = 120
 
 
 class PresetsViewMixin(object):
     def _get_presets_dir(self):
+        # conf: presets folder: htdocs/samples/presets inside the plugin
         return pkg_resources.resource_filename(__name__, "htdocs/samples/presets")
 
 
@@ -26,6 +58,7 @@ class PresetsViewMixin(object):
         if safe_name != filename:
             raise error.PrewikkaUserError(_("Operation refused"), message=_("Invalid preset filename"))
 
+        # conf: only .csv files are accepted as presets
         if not safe_name.lower().endswith(".csv"):
             raise error.PrewikkaUserError(_("Operation refused"), message=_("Preset must be a CSV file"))
 
@@ -81,6 +114,7 @@ class PresetsViewMixin(object):
         user_dir = self._get_user_storage_dir(create)
         if user_dir is None:
             return None
+        # conf: user use cases subfolder name: csv
         usecases_dir = os.path.join(user_dir, "csv")
         if create:
             os.makedirs(usecases_dir, exist_ok=True)
@@ -96,6 +130,7 @@ class PresetsViewMixin(object):
             return None
         if any(ord(char) < 32 for char in filename):
             return None
+        # conf: only .csv files are accepted as use cases
         if not filename.lower().endswith(".csv") or len(filename) == len(".csv"):
             return None
         return filename
@@ -128,6 +163,7 @@ class PresetsViewMixin(object):
         safe_name = existing_name or safe_name
 
         target_path = os.path.join(self._get_usecases_dir(create=True), safe_name)
+        # conf: temporary file suffix while saving a use case: .tmp
         temp_path = target_path + ".tmp"
         with open(temp_path, "w", encoding="utf-8", newline="") as usecase_file:
             usecase_file.write(csv_content)
@@ -199,6 +235,7 @@ class PresetsViewMixin(object):
         filename = env.request.parameters.get("filename")
         saved_name, skip_reason = (None, None)
         if filename:
+            # conf: overwrite is requested with the literal string 'true'
             overwrite = env.request.parameters.get("overwrite") == "true"
             saved_name, skip_reason = self._save_usecase(filename, csv_content, overwrite)
         result["usecase_saved_as"] = saved_name

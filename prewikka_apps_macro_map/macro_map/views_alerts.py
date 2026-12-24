@@ -1,3 +1,35 @@
+# File: macro_map/views_alerts.py
+#
+# Purpose: alert data for the map. AlertsViewMixin (part of macroMapView) reads from the IDMEFv2 data provider the
+# alerts of the entities, the independent targets and the alert areas for a date range, applies the filter chosen
+# in the Prewikka bar (_get_active_filter_criteria), and handles the navigation to the alerts table and to the
+# Micro Map. Routes used by htdocs/js/macro_map_api.js.
+#
+# Comments in this file: "conf:" marks a value that is changed only in the code.
+#
+# Functions and routes, grouped by area (inside a group, in the order of the file):
+#
+#   --- Value helpers ---
+#   _as_text_list                                 - Flatten a scalar or nested list into a list of non-empty strings.
+#   _as_value_list                                - Parse a list-valued field (text of a Python list) with literal_eval and return its non-empty strings.
+#   AlertsViewMixin.get_all_alerts_bulk._to_text  - Convert a value to stripped text, taking the first item of lists.
+#
+#   --- Filters ---
+#   AlertsViewMixin._get_active_filter_criteria   - Return the criteria of the Prewikka filter selected for the Macro Map listing, None if none.
+#
+#   --- Alert queries ---
+#   AlertsViewMixin.get_all_alerts_bulk           - POST /macro_map/get_macro_alerts_bulk: alerts per requested entity in a date range, grouped by entity name.
+#   AlertsViewMixin.get_independent_targets_bulk  - POST /macro_map/get_independent_targets_bulk: deduplicated alert rows for each target category with a bound icon.
+#   AlertsViewMixin.get_alert_areas_bulk          - POST /macro_map/get_alert_areas_bulk: alerts with polygon or circle targets as shape dicts.
+#
+#   --- Navigation ---
+#   AlertsViewMixin.navigate_to_table             - POST /macro_map/navigate_to_table: redirect to the alerts listing filtered by entity name and priority.
+#   AlertsViewMixin.navigate_to_micro_map         - POST /macro_map/navigate_to_micro_map: store the navigation context for the user, return status ok and svg_name.
+#
+#   --- Time ---
+#   AlertsViewMixin.get_time                      - GET /macro_map/get_macro_time: return the start and end of the Prewikka time menu.
+
+
 import ast
 import json
 
@@ -97,6 +129,7 @@ class AlertsViewMixin(object):
 
         requested = set(entity_names)
 
+        # conf: IDMEFv2 fields queried for entity alerts (entityname, priority, analyzer hostname, target ip, description, start_time, source/target id, category, geolocation)
         query_fields = [
             "idmefv2.entityname",
             "idmefv2.priority",
@@ -115,6 +148,7 @@ class AlertsViewMixin(object):
         criteria = Criterion()
         # Disabled pending discussion: may exclude non-obsolete drone/target position history if those alerts chain via PredID.
         # criteria += Criterion('idmefv2.status', '!=', 'Obsolete')
+        # conf: time field used for the date range: idmefv2.create_time
         criteria += Criterion('idmefv2.create_time', '>=', start_date)
         criteria += Criterion('idmefv2.create_time', '<=', end_date)
         filter_criteria = self._get_active_filter_criteria()
@@ -176,6 +210,7 @@ class AlertsViewMixin(object):
 
         # Same field order as get_all_alerts_bulk's alert_data, so extractLatestTargetsFromAlerts
         # can be reused unchanged on the frontend. Not scoped to any loaded map entity.
+        # conf: IDMEFv2 fields queried for independent targets (same list as the entity alerts query)
         query_fields = [
             "idmefv2.entityname",
             "idmefv2.priority",
@@ -237,6 +272,7 @@ class AlertsViewMixin(object):
         if not start_date or not end_date:
             return {"status": "error", "message": "Missing start_date or end_date"}
 
+        # conf: IDMEFv2 fields queried for alert areas (id, description, category, target polygon and circle, priority)
         query_fields = [
             "idmefv2.id",
             "idmefv2.description",
@@ -296,6 +332,7 @@ class AlertsViewMixin(object):
     @view.route("/macro_map/navigate_to_micro_map", methods=["POST"])
     def navigate_to_micro_map(self):
         asset_ref = (env.request.parameters.get("asset_ref") or "").strip()
+        # conf: default ref_type 'entity_name' and default source 'macro_map' for micro map navigation
         ref_type = (env.request.parameters.get("ref_type") or "entity_name").strip()
         source = (env.request.parameters.get("source") or "macro_map").strip()
         svg_name = (env.request.parameters.get("svg_name") or "").strip()

@@ -1,3 +1,22 @@
+/*
+ * File: htdocs/css/macro_map.css
+ *
+ * Purpose: styles of the Macro Map page (template templates/macro_map.mak, logic htdocs/js/*.js).
+ * Functions: none (stylesheet). Blocks, in file order:
+ *   - page and map: .plugin-container, #map, .map-controls and its buttons, the version label
+ *   - shared modal pieces: .modal-input, .crud-modal, .custom-modal-*, .modal-mask, .modal-hr
+ *   - entity markers: .badge-box (alert counters) and its positions, .name-display (name label)
+ *   - entity popover menu: #MacroPopoverOption and .dropdown-submenu
+ *   - colour rules window: .rules-container, .rules-grid, .rule-*
+ *   - utility classes: .flex, .justify-*, .align-*, .bold, spacing (.mt-*, .pl-1, .pr-1, .gap-*), .w-100
+ *   - tooltips: .drone-tooltip, .area-tooltip
+ *   - Areas Configuration window: #area-colors-modal, .area-*, .switch and .slider (toggle)
+ *   - responsive rules (@media 1400, 1200, 992 and 576 px) and the Edit mode switch (.prewikka-view-config)
+ *   - entity icons: .icon-colour, .icon-outlined and the Icons Management window (.icon-toolbar, .icon-chip,
+ *     .icon-grid, .icon-tile, upload layout, preview, results, bulk upload rows .icon-bulk-*)
+ *   - use cases (.usecase-*), scale bar, polygon drawing (.polygon-*), Select2 inside the windows
+ *   - entity focus mode: #entity-focus-banner, .entity-focus-*
+ */
 :root {
   --badge-gap: 0.6rem;
 }
@@ -402,14 +421,6 @@
   gap: 0.5rem;
 }
 
-.pl-0 {
-  padding-left: 0;
-}
-
-.pr-0 {
-  padding-right: 0;
-}
-
 .pl-1 {
   padding-left: 1rem;
 }
@@ -420,11 +431,6 @@
 
 .pb-1 {
   padding-bottom: 1rem;
-}
-
-.location-tooltip {
-  font-size: 1.2rem;
-  font-weight: bold;
 }
 
 .drone-tooltip {
@@ -1182,10 +1188,6 @@ div.prewikka-view-config {
   align-self: stretch;
   padding-top: 0;
   padding-bottom: 0;
-}
-
-.icon-bulk-row-main .icon-bulk-name-invalid {
-  border-color: #e08a8a;
 }
 
 /* Disabled controls look greyed out and not clickable */

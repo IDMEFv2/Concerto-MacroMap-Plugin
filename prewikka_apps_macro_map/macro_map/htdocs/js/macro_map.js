@@ -1,5 +1,200 @@
+/*
+ * File: macro_map.js
+ *
+ * Purpose: main script of the Macro Map page. It builds the Leaflet map and the entity markers (icon, alert badge,
+ * name label, tooltip and menu), reads the alerts and refreshes them, draws the infrastructure links, and handles
+ * the modals: Upload Entities and use cases, Color Rules, Global Settings and Icons Management (single and bulk
+ * upload). It also keeps the entity focus mode and saves and restores the map state, per user.
+ *
+ * Loaded by templates/macro_map.mak after macro_map_icons.js, macro_map_utils.js, macro_map_api.js,
+ * macro_map_related_icons.js, macro_map_areas.js and macro_map_draw.js, whose functions and constants it uses
+ * (alert areas, drawing, source and target icons, backend calls, helpers). The template calls initializeMap() once
+ * every script is loaded. Libraries: Leaflet, jQuery, jQuery UI (draggable, resizable), Select2, moment, FileSaver.
+ * Backend routes: see the views_*.py files of the plugin.
+ *
+ * Comments in this file: "conf:" marks a value that is changed only in the code, "ui:" a variable that the user
+ * changes from the interface (the comment says where).
+ *
+ * Functions, grouped by area (inside a group, in the order of the file):
+ *
+ *   --- User data and startup ---
+ *   loadCurrentUserId              - Reads the logged-in user id from /macro_map/get_current_user; empty on error.
+ *   userLocalKey                   - Builds the per-user localStorage key, or null when no user is recognised.
+ *   readUserLocal                  - Reads a localStorage value of the current user; null when there is no user.
+ *   writeUserLocal                 - Writes a localStorage value for the current user; does nothing without a user.
+ *   removeUserLocal                - Removes a localStorage value of the current user.
+ *   initializeMap                  - Startup: builds the Leaflet map, loads icons and saved state, binds all buttons and map events.
+ *
+ *   --- Entity markers and menu ---
+ *   buildMicroMapMenuForEntity     - Builds the Micro Map menu items (one per SVG plan) for an entity from the plans cache.
+ *   updateEntityDataAndGraphics    - Recomputes alert counts and related icons, then creates or updates the entity marker, badge, name and tooltip.
+ *   openEntityMenu                 - Fills the Micro Map submenu and opens the entity popover next to the clicked icon or banner.
+ *   getEntityAlertsFromBulkData    - Picks an entity's alerts from the bulk alerts result by normalised entity name.
+ *   setRefreshButtonState          - Enables or disables the refresh button and sets its tooltip while data loads.
+ *   refreshMacroData               - Refresh button: fetches alerts, independent targets and areas in bulk and redraws only what changed.
+ *   clearAllMarkersFromMap         - Removes all entity markers, badges, names, related icons and links from the map.
+ *   deleteMarkerFromMap            - Removes one entity from the map and from mapEntities, redraws links and saves the state.
+ *   show_popover                   - Positions and shows the entity popover menu next to a node, choosing the side with most space.
+ *
+ *   --- Entity icons and tooltips ---
+ *   createEntityTooltipHtml        - Builds the tooltip HTML of an entity: name, flag, location, coordinates and alert counts.
+ *   assignIcon                     - Builds the Leaflet icon of an entity: SVG coloured by rules, with optional flag badge.
+ *   buildBadgeIcon                 - Wraps the alert badge HTML in a Leaflet divIcon.
+ *   buildNameBadge                 - Wraps the name label HTML in a Leaflet divIcon.
+ *   createBadgeHtml                - Builds the High/Medium/Low/Info counters HTML; clickable (opens the alerts table) only above the visibility zoom.
+ *   createNameBadgeHtml            - Builds the HTML of the entity name label placed next to the icon.
+ *   getMacroAlertsHtmlForTooltip   - Builds the coloured High/Medium/Low/Info counters HTML used in the entity tooltip.
+ *
+ *   --- Badges and names visibility ---
+ *   updateBadgesVisibility         - Re-applies badge and name visibility to every entity for the current zoom (zoomend handler).
+ *   setLayerVisibility             - Adds or removes a Leaflet layer from the map only if its state differs.
+ *   applyBadgeVisibility           - Shows or hides an entity's badge by zoom, global switch and focus mode; rebuilds it when clickability changes.
+ *   applyNameVisibility            - Shows or hides an entity's name label by zoom, global switch and focus mode.
+ *
+ *   --- Upload and use cases ---
+ *   openUploadModal                - Opens the Upload Entities modal, refreshes the use case list and saves the modal state.
+ *   showUsecaseMessage             - Shows a message in the Use cases section of the upload modal.
+ *   showUploadMessage              - Shows a message in the file upload section of the upload modal.
+ *   getSelectedUsecase             - Returns the use case entry selected in the list, or null.
+ *   updateUsecaseButtons           - Enables or disables Add, Replace, Download and Delete according to the selection (Delete only for user files).
+ *   fetchNameList                  - GET of a name list from the backend; returns the given field as an array, empty on error.
+ *   refreshUsecasesList            - Reloads presets and user use cases from the backend and refills the list, keeping the selection.
+ *   fetchUsecaseCsv                - POSTs to load_preset or load_usecase and returns the CSV text; shows a message on failure.
+ *   downloadSelectedUsecase        - Download button: saves the selected use case as a CSV file with BOM.
+ *   replaceMapWithSelectedUsecase  - Replace button: loads the selected use case on the map instead of the current entities.
+ *   addSelectedUsecaseToMap        - Add button: sends the use case CSV to upload_csv and merges its entities into the map.
+ *   deleteSelectedUsecase          - Delete button: asks confirmation, calls delete_usecase for a user file and refreshes the list.
+ *   uploadCsvToMyUseCases          - Submit button: validates and saves the chosen CSV in the user's use cases via upload_csv (overwrite after confirm).
+ *   submitCsvContentToMap          - Replace flow: validates the CSV with upload_csv, renders its assets on the map and closes the modal.
+ *   renderUploadedAssetsOnMap      - Clears the map and rebuilds entities, alerts, plans, targets, areas and links from uploaded assets.
+ *   createMapEntityFromAsset       - Builds a map entity object from an asset of the CSV, applying the global size if enabled.
+ *   updateEntitiesWithBulkAlerts   - Fetches bulk alerts and applies them to the given entities; on error draws them with no alerts.
+ *   fitMapToEntitiesAndSave        - Zooms the map to contain all entities, stores that view as default and saves the state.
+ *   addAssetsToMap                 - Merges CSV assets into the map (replace same name+coordinates, add the rest) and shows the result message.
+ *
+ *   --- Colour rules ---
+ *   openRulesModal                 - Opens the Color Rules modal for an entity and renders its rules.
+ *   renderRulesGrid                - Renders the list of colour rules of an entity into the modal container.
+ *   renderRuleContentCell          - Builds the HTML of one rule (percentage or regex type) with its editable fields.
+ *   bindRulesEditor                - Binds change and delete events of the rules grid: edits a rule, redraws the icon and saves the state.
+ *   refreshEntityIcon              - Rebuilds the main icon of an entity so the colour rules are re-evaluated.
+ *   addRuleToMarker                - Insert Rule button: adds a percentage or regex rule at the chosen position, redraws and saves.
+ *
+ *   --- Map view and layers ---
+ *   setDefaultPosition             - Toolbar button: stores the current centre and zoom as the default view and saves the state.
+ *   resetMapPosition               - Toolbar button: moves the map back to the saved default view.
+ *   centerMapOnEntity              - Menu action: centres the map on the entity keeping the current zoom.
+ *   centerAndZoomMapOnEntity       - Menu action: centres and zooms on the entity to the focus zoom and marks it as focus candidate.
+ *   restoreDefaultMapPosition      - Restore Position button: sets the view to the system default, saves and closes Settings.
+ *   createMapLayer                 - Builds the Leaflet tile layer for a layer key.
+ *   setMapLayer                    - Replaces the tile layer with the chosen one; returns false when unchanged.
+ *
+ *   --- Entity focus mode ---
+ *   canFocusEntity                 - Tells whether an entity can be in focus mode: zoom from the focus zoom up, in view and alone on screen.
+ *   findLoneEntityInView           - Returns the only entity inside the visible area when the zoom allows the focus; null otherwise.
+ *   refreshEntityFocus             - On moveend, after loading and after settings: ends the focus when no longer valid, starts it for the Center and zoom candidate or for a lone entity.
+ *   startEntityFocus               - Enters focus: hides icon, badge, name and links of the entity and shows the top banner.
+ *   dismissEntityFocus             - Esc or close button: leaves the focus and keeps that entity out of focus until it stops qualifying.
+ *   endEntityFocus                 - Leaves focus: brings back icon, badge, name and links and clears the focus state.
+ *   clearEntityFocusState          - Resets focus ids and hides the banner without restoring the layers.
+ *   getFocusedEntity               - Returns the entity currently in focus mode, or null.
+ *   buildEntityFocusBanner         - Creates the banner element with name, tooltip, menu and close button, once, inside the map container.
+ *   showEntityFocusBanner          - Shows the focus banner with the name of the focused entity.
+ *
+ *   --- Map state save/load ---
+ *   loadSavedMapState              - Loads settings, default view and entities from load_macro_state, then alerts, targets, areas and links.
+ *   saveCurrentMapState            - POSTs entities, rules, default view and global settings to save_state.
+ *
+ *   --- Modals and session state ---
+ *   normalizeModalPositionForDrag  - Converts a centred modal to absolute left/top pixels so jQuery UI can drag or resize it.
+ *   initializeDraggableModals      - Makes the modals draggable by their header, once each.
+ *   initializeResizableModals      - Makes the modals with data-resizable resizable from all sides, once each.
+ *   centerModal                    - Centres a modal in the window and makes it visible.
+ *   openEmergencyModal             - Opens the Emergency Service Request modal (static proof of concept) for the chosen service.
+ *   closeEmergencyModal            - Closes the emergency modal.
+ *   saveModalSessionState          - Saves in localStorage which modal is open and its form values (visible Settings, Upload and Rules modals only).
+ *   clearModalSessionState         - Removes the saved modal state from localStorage.
+ *   collectModalFormState          - Reads values of inputs, selects and textareas of a modal into an object.
+ *   applyModalFormState            - Writes saved values back into the fields and realigns the dependent disabled states.
+ *   bindModalSessionAutoSave       - Saves the modal state on change and blur of its fields.
+ *   restoreModalState              - After a reload reopens the Settings, Upload or Rules modal that was open and restores its fields.
+ *
+ *   --- Global Settings ---
+ *   openSettingsModal              - Opens Global Settings, fills the fields from the current values and saves the modal state.
+ *   closeSettingsModal             - Closes Global Settings and clears the saved modal state.
+ *   applyGlobalSettings            - Apply Settings button: reads and normalises the form, updates globals, redraws the map and saves the state.
+ *   resetMap                       - Reset Map button: after confirmation calls reset_state, empties the map and saves an empty state.
+ *   normalizeLinkColor             - Accepts a #RRGGBB colour, otherwise returns the default link colour.
+ *   normalizeRelatedIconMinZoom    - Clamps the Source and Target minimum zoom to its range.
+ *   normalizeEntityFocusZoom       - Clamps the entity focus zoom to its range.
+ *   normalizeFocusIconReturnZoom   - Clamps the icon return zoom to its range.
+ *   normalizeZoomScaleStep         - Clamps the zoom step percentage to its range.
+ *   getZoomScaleSteps              - Returns the number of scale steps for a zoom level from the breakpoints.
+ *   getIconZoomScale               - Computes the icon scale factor for a zoom level (1 when the zoom scale is off).
+ *   applyIconZoomScale             - Writes the scale into the --icon-scale CSS variable of the map (zoomend handler).
+ *
+ *   --- Icons management ---
+ *   applyIconsFilter               - Applies the origin and type filter chips to the icon tiles of the library.
+ *   renderRejectedIconsBanner      - Shows the banner listing the SVG files that failed to load.
+ *   buildRejectedIconTile          - Builds the red tile of a custom icon that failed validation.
+ *   renderIconsGrid                - Rebuilds the icon library grid with origin and type badges and applies the filters.
+ *   openIconsModal                 - Opens Icons Management on the library view.
+ *   closeIconsModal                - Closes Icons Management, resets its views and clears the saved modal state.
+ *   showIconsView                  - Switches the icons modal between library, bulk, upload and edit views and sets the title.
+ *   updateIconActionButton         - Sets the main button label (Validate, Save, Overwrite, Save anyway) from the validation state.
+ *   resetIconValidation            - Clears the validation result and preview of the icon form.
+ *   renderIconValidation           - Shows the validation verdict and the SVG previews in black and red at three sizes.
+ *   validateIconForm               - Validate button: asks the server to validate name and SVG and shows the result.
+ *   describeIconRequestError       - Builds the error text for a failed icon request, with a hint when the connection was cut.
+ *   reloadIconCatalog              - Reloads the icon list from the server and redraws the library grid.
+ *   refreshMarkersUsingIcons       - Rebuilds the markers whose icon was overwritten or deleted.
+ *   forceRelatedResync             - Clears the alert signatures and runs a refresh so source and target icons are rebuilt.
+ *   openIconUploadForm             - Button: opens the single icon upload form.
+ *   openIconBulkView               - Button: opens the multiple upload view.
+ *   openIconEditForm               - Opens the edit form for an icon (or a rejected one, with the reason).
+ *   loadIconFile                   - Reads an SVG file into the form textarea and proposes a name; rejects files over the limit.
+ *   getCustomIconCounts            - Counts custom icons: total, overrides of defaults and new ones.
+ *   updateIconResetButtons         - Shows or hides the Restore defaults and Delete all custom buttons from the custom icon counts.
+ *   reloadAfterIconRemoval         - Reloads bindings and catalog after icons are removed and rebuilds the dependent markers.
+ *   resetIcons                     - Restore defaults or Delete all custom button: asks confirmation, calls the reset route and reloads.
+ *   deleteIconForm                 - Delete button of the edit form: asks confirmation, deletes the custom icon on the server and reloads.
+ *   updateIconClassField           - Fills the Category select from the chosen type and shows it for Source and Target only.
+ *   updateAssociationWarning       - Shows a notice when saving would replace the icon already tied to the category.
+ *   clearIconForm                  - Empties the icon form and resets its validation.
+ *   saveIconForm                   - Saves the validated icon with its association on the server, then reloads bindings and markers.
+ *
+ *   --- Icons bulk upload ---
+ *   deriveIconNameFromFile         - Builds a valid icon name (max 40 chars) from an SVG file name.
+ *   createBulkRow                  - Creates a bulk row from a file, reading its text; sets an error if too large or unreadable.
+ *   getBulkRowConflicts            - Lists conflicts of a row with the other rows (same name, same type and category).
+ *   getReplacedAssociationIcon     - Returns the icon that currently owns the category chosen by the row, if different.
+ *   getBulkRowStatus               - Computes the level (ok, warning, error, failed, pending, saved) and messages of a bulk row.
+ *   renderBulkRowStatus            - Redraws the status messages and overwrite checkbox of a bulk row.
+ *   isBulkRowSkipped               - True when the name already exists and Overwrite is not ticked.
+ *   isBulkRowSendable              - True when the row can be sent: status ok, warning or failed, and not skipped.
+ *   refreshBulkStatuses            - Recomputes the status of every row and the summary.
+ *   validateBulkRow                - Asks the server to validate a row; ignores the answer if the row changed meanwhile.
+ *   addBulkFiles                   - Adds selected files up to the limit, shows the list and validates each new row.
+ *   makeSelectSearchable           - Turns a select into a Select2 with search inside the modal, or refreshes it.
+ *   fillBulkCategorySelect         - Fills the Category select of a row from the vocabulary of its type.
+ *   buildBulkRow                   - Builds the DOM of a bulk row: number, name, type, category, remove button and status.
+ *   updateBulkSummary              - Updates summary chips, footer note and Confirm and Cancel buttons from the row statuses.
+ *   renderBulkList                 - Redraws all bulk rows keeping the scroll position and updates the summary.
+ *   clearBulkList                  - Empties the bulk list and resets its state.
+ *   getBulkRowIndex                - Returns the index of the bulk row that contains a DOM element.
+ *   resetBulkRowFailure            - Clears the previous save error of a row after an edit.
+ *   describeSavedBulkRow           - Builds the success text of a saved row (association created or replaced, previous ones removed).
+ *   confirmBulkUpload              - Confirm button: saves the rows one by one via the server, then reloads bindings, catalog and markers.
+ *
+ *   --- Links ---
+ *   normalizeLinkStyle             - Accepts solid, dashed or dotted, otherwise solid.
+ *   normalizeLinkWeight            - Accepts an integer in the allowed range, otherwise the default thickness.
+ *   getLinkEndpoints               - Computes the two ends of a link on the facing sides of the icons; null when they touch.
+ *   drawInfrastructureLinks        - Redraws all links of the links_to column as polylines, skipping the focused entity.
+ */
 "use strict";
 
+// conf: initial map centre and zoom when no view is saved (also used by Restore Position and Reset Map)
 const SYSTEM_DEFAULT = { center: [47, 10], zoom: 5 };
 // Zoom of "Center and zoom map on entity": 16 is about 1-2 km of terrain across the map.
 const DEFAULT_ENTITY_FOCUS_ZOOM = 16;
@@ -13,27 +208,32 @@ const DEFAULT_LINK_COLOR = "#34495e";
 const DEFAULT_LINK_WEIGHT = 5;
 const MIN_LINK_WEIGHT = 1;
 const MAX_LINK_WEIGHT = 10;
-// Below this angle from the horizontal a link leaves from the left/right side of the icon, otherwise from the top/bottom.
+// conf: below this angle from the horizontal a link leaves from the left/right side of the icon, otherwise from the top/bottom
 const LINK_SIDE_ANGLE_DEGREES = 45;
+// ui: Global Settings > Links > Link color, Link thickness, Link style
 let linkColor = DEFAULT_LINK_COLOR;
 let linkWeight = DEFAULT_LINK_WEIGHT;
 let linkStyle = "solid";
 const DEFAULT_ZOOM_SCALE_STEP_PERCENT = 20;
 const MIN_ZOOM_SCALE_STEP_PERCENT = 0;
 const MAX_ZOOM_SCALE_STEP_PERCENT = 40;
+// conf: lowest icon scale factor, reached at low zoom
 const MIN_ICON_ZOOM_SCALE = 0.2;
-// Icon size by zoom: steps of the zoom step percentage, negative below each breakpoint, positive from the last one up.
+// conf: icon size by zoom: steps of the zoom step percentage, negative below each breakpoint, positive from the last one up
 const ZOOM_SCALE_BREAKPOINTS = [{ below: 4, steps: -3 }, { below: 5, steps: -2 }, { below: 6, steps: -1 }, { below: 12, steps: 0 }];
 const ZOOM_SCALE_STEPS_ABOVE = 1;
 const DEFAULT_RELATED_ICON_MIN_ZOOM = 9;
 const MIN_RELATED_ICON_MIN_ZOOM = 3;
 const MAX_RELATED_ICON_MIN_ZOOM = 18;
+// ui: Global Settings > Visibility > Target minimum zoom, Source minimum zoom
 let targetMinZoom = DEFAULT_RELATED_ICON_MIN_ZOOM;
 let sourceMinZoom = DEFAULT_RELATED_ICON_MIN_ZOOM;
+// ui: Global Settings > Icons and Labels > Scale icons with zoom, Zoom step, Entity focus zoom, Hide a lone entity icon from zoom
 let zoomScaleEnabled = true;
 let zoomScaleStepPercent = DEFAULT_ZOOM_SCALE_STEP_PERCENT;
 let entityFocusZoom = DEFAULT_ENTITY_FOCUS_ZOOM;
 let focusIconReturnZoom = DEFAULT_FOCUS_ICON_RETURN_ZOOM;
+// ui: Set Default Position button (toolbar) and Global Settings > Restore Position
 let defaultView = { ...SYSTEM_DEFAULT };
 let sessionView = null;
 let currentUserId = "";
@@ -44,20 +244,32 @@ var mapEntities = [];
 let selectedEntityId = null;
 let focusedEntityId = null;
 let focusCandidateEntityId = null;
+let dismissedFocusEntityId = null;
+// ui: Global Settings > History Tracking > Max past positions to display
 let past_positions_limit = 10;
+// ui: Global Settings > Visibility > Show alert badges
 let allBadgesVisible = true;
+// ui: Global Settings > Visibility > Show entity names
 let allNamesVisible = true;
+// ui: Global Settings > History Tracking > Enable history tracking
 let showHistory = true;
+// ui: Global Settings > Visibility > Show sources
 let allDronesVisible = true;
+// ui: Global Settings > Visibility > Show targets
 let allTargetsVisible = true;
+// ui: Global Settings > History Tracking > Enable target history tracking
 let showTargetHistory = true;
+// ui: Global Settings > Icons and Labels > Use global icon size, Global size
 let globalSizeEnabled = false;
 let globalEntitySize = 32;
+// ui: Upload Entities window > Select / Clear file
 let selectedCsvFile = null;
 let selectedCsvText = null;
 let mapLayer = null;
+// ui: Global Settings > Icons and Labels > Alert badge font size, Name label font size
 let alertDisplaySize = 11;
 let nameDisplaySize = 11;
+// ui: Global Settings > Map > Map layer
 let currentMapLayerKey = "osm";
 let isRefreshInProgress = false;
 let _svgPlansCache = {};
@@ -66,6 +278,7 @@ let independentTargets = [];
 let independentTargetLines = {};
 
 
+// conf: folder of the flag SVGs and look (border, background, shadow) of the flag badge
 const FLAG_PATH = "macro_map/assets/flags/";
 const FLAG_STYLE = {
   border: "0.5px solid #333",
@@ -74,6 +287,7 @@ const FLAG_STYLE = {
 };
 
 
+// conf: available map layers (tile URL, attribution, maximum zoom); a layer added here also needs an option in the template
 const MAP_LAYER_CONFIGS = {
   osm: {
     url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -144,6 +358,7 @@ async function initializeMap() {
 
   const startView = sessionView || SYSTEM_DEFAULT;
 
+  // conf: limits of the map: the whole world, minimum zoom and stiffness of the limits (L.map options below)
   const corner1 = L.latLng(-90, -180);
   const corner2 = L.latLng(90, 180);
   bounds = L.latLngBounds(corner1, corner2);
@@ -161,6 +376,7 @@ async function initializeMap() {
   removeAllIndependentTargets();
 
   mapLayer = createMapLayer(currentMapLayerKey).addTo(map);
+  // conf: scale bar of the map: position and units
   L.control.scale({ position: "bottomleft", metric: true, imperial: true }).addTo(map);
   applyIconZoomScale();
   createAlertAreasPane();
@@ -174,7 +390,7 @@ async function initializeMap() {
   map.on("moveend", refreshEntityFocus);
   // Capture phase: runs before the drawing handler, so Esc ends the drawing first and the focus only when no drawing is active.
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && focusedEntityId !== null && !polygonDrawing.active) endEntityFocus();
+    if (event.key === "Escape" && focusedEntityId !== null && !polygonDrawing.active) dismissEntityFocus();
   }, true);
 
   map.on('moveend', function () {
@@ -535,6 +751,7 @@ function updateEntityDataAndGraphics(obj, alerts, addToMapNow = true) {
     }
 
     const tooltipHtml = createEntityTooltipHtml(obj);
+    // conf: entity tooltip: direction, offset and CSS class
     obj.marker.bindTooltip(tooltipHtml, {
       permanent: false,
       direction: 'top',
@@ -561,7 +778,8 @@ function openEntityMenu(obj, anchorElement) {
     microMapUl.empty();
     const items = buildMicroMapMenuForEntity(obj);
     items.forEach(item => {
-      const li = $("<li><a href='#'>" + item.label + "</a></li>");
+      const li = $("<li><a href='#'></a></li>");
+      li.children("a").text(item.label);
       li.on("click", function(e) {
         e.preventDefault();
         e.stopPropagation();
@@ -650,16 +868,17 @@ async function refreshMacroData() {
 
 
 function createEntityTooltipHtml(obj) {
+  const safeName = escapeHtml(obj.name);
   let nameDiv = `<div style="font-weight: bold; font-size: 13px;">
-        ${obj.name}
+        ${safeName}
       </div>`;
 
   // Flag
-  const sanitizedFlag = obj.nationality ? obj.nationality.trim().toLowerCase() : null;
+  const sanitizedFlag = getFlagFileCode(obj.nationality);
   
   if(sanitizedFlag) {
     nameDiv = `<div style="font-weight: bold; font-size: 13px; display: flex; justify-content: center; align-items: center; gap: 4px;">
-        ${obj.name}
+        ${safeName}
         <img src="${FLAG_PATH}${sanitizedFlag}.svg" 
                style="width: 16px; height: 14px; object-fit: cover; display: block;"
                onerror="this.parentElement.style.display='none';">
@@ -669,7 +888,7 @@ function createEntityTooltipHtml(obj) {
   return `
     <div style="text-align: center; min-width: 120px; padding: 2px;">
       ${nameDiv}
-      ${obj.location ? `<div style="font-style: italic; color: #666; font-size: 11px;">${obj.location}</div>` : ''}
+      ${obj.location ? `<div style="font-style: italic; color: #666; font-size: 11px;">${escapeHtml(obj.location)}</div>` : ''}
       ${formatEntityCoordinates(obj) ? `<div style="color: #666; font-size: 1rem;">${formatEntityCoordinates(obj)}</div>` : ''}
       ${getMacroAlertsHtmlForTooltip(obj)}
     </div>
@@ -678,6 +897,7 @@ function createEntityTooltipHtml(obj) {
 
 
 function assignIcon(iconType, id, size, flagCode = null) {
+  // conf: icon size used when the entity has none (the flag badge is half of it)
   const finalSize = Number(size) || 32;
   const badgeSize = Math.round(finalSize / 2);
 
@@ -690,7 +910,7 @@ function assignIcon(iconType, id, size, flagCode = null) {
     `<div class="icon-colour icon-outlined" style="color:${fillColor}; fill:${fillColor};">${MISSING_ICON_HTML}</div>`;
 
   // Sanitize flag code
-  const sanitizedFlag = flagCode ? flagCode.trim().toLowerCase() : null;
+  const sanitizedFlag = getFlagFileCode(flagCode);
 
   const combinedHtml = `
     <div style="position: relative; width: ${finalSize}px; height: ${finalSize}px; transform: scale(var(--icon-scale, 1)); transform-origin: center;">
@@ -754,7 +974,7 @@ function createBadgeHtml(obj) {
   const isClickable = currentZoom >= obj.display_visible;
 
   const getOnClick = (type) => {
-    return isClickable ? `onclick="navigate_to_table('${obj.entity_name}', '${type}')"` : "";
+    return isClickable ? `onclick="navigate_to_table(${escapeHtml(JSON.stringify(obj.entity_name))}, '${type}')"` : "";
   };
 
   return `
@@ -776,7 +996,7 @@ function createNameBadgeHtml(obj) {
 
   return `
     <div class="badge-box ${posClass}" style="--icon-radius:${radiusPx}px; font-size:${nameDisplaySize}px;">
-      <span class="name-display">${obj.name}</span>
+      <span class="name-display">${escapeHtml(obj.name)}</span>
     </div>
   `;
 }
@@ -1180,6 +1400,7 @@ function fitMapToEntitiesAndSave() {
 
   const points = mapEntities.map(e => [e.lat, e.lng]);
   const bounds = L.latLngBounds(points);
+  // conf: margin around the entities when the map is fitted to them, in pixels
   map.fitBounds(bounds, { padding: [50, 50] });
 
   defaultView = {
@@ -1289,6 +1510,7 @@ function renderRuleContentCell(rule) {
   const ruleId = rule.ruleId;
   const type = rule.ruleType;
 
+  // conf: colours that can be chosen in a colour rule
   const colorOptions = `
     <option value="#FE0000" ${rule.color === "#FE0000" ? "selected" : ""}>Red</option>
     <option value="#f0ad4e" ${rule.color === "#f0ad4e" ? "selected" : ""}>Yellow</option>
@@ -1462,6 +1684,7 @@ function addRuleToMarker() {
   const ruleType = $("#type-dropdown").val();
   const position = parseInt($("#position-input").val()) || 1;
 
+  // conf: values of a new colour rule (metric, operator, value, colour, pattern)
   let newRule = {
     ruleId: generateId(),
     ruleType: ruleType
@@ -1493,7 +1716,7 @@ function addRuleToMarker() {
   saveCurrentMapState();
 }
 
-// Functions to control the icon's color
+// Entity popover menu
 
 
 function show_popover(node) {
@@ -1537,7 +1760,7 @@ function show_popover(node) {
   $("#MacroPopoverOption").css({ "top": top, "left": left, "visibility": "visible" });
 }
 
-// Functions to obtain the date and convert the format
+// Default map position and centring on an entity
 
 
 function setDefaultPosition() {
@@ -1573,7 +1796,7 @@ function centerAndZoomMapOnEntity(entity) {
 }
 
 
-// Entity focus mode: an entity alone on the screen after Center and zoom loses its icon, name, badge and links, and a banner with its name appears at the top of the map.
+// Entity focus mode: an entity alone on the screen from the focus zoom up loses its icon, name, badge and links, and a banner with its name appears at the top of the map.
 function canFocusEntity(obj) {
   const visibleArea = map.getBounds();
   return map.getZoom() >= focusIconReturnZoom
@@ -1582,6 +1805,17 @@ function canFocusEntity(obj) {
 }
 
 
+// The only entity inside the visible area at a zoom that allows the focus; null if there are none or several.
+function findLoneEntityInView() {
+  if (map.getZoom() < focusIconReturnZoom) return null;
+
+  const visibleArea = map.getBounds();
+  const entitiesInView = mapEntities.filter(entity => visibleArea.contains([entity.lat, entity.lng]));
+  return entitiesInView.length === 1 ? entitiesInView[0] : null;
+}
+
+
+// A focus closed with Esc or the close button is not started again by the same entity until it stops qualifying.
 function refreshEntityFocus() {
   if (!map) return;
 
@@ -1594,7 +1828,18 @@ function refreshEntityFocus() {
   }
 
   const candidate = mapEntities.find(entity => entity.id === candidateId);
+  if (candidate && candidate.id === dismissedFocusEntityId) dismissedFocusEntityId = null;
   if (candidate && canFocusEntity(candidate)) startEntityFocus(candidate);
+
+  if (dismissedFocusEntityId !== null) {
+    const dismissedEntity = mapEntities.find(entity => entity.id === dismissedFocusEntityId);
+    if (!dismissedEntity || !canFocusEntity(dismissedEntity)) dismissedFocusEntityId = null;
+  }
+
+  if (focusedEntityId === null) {
+    const loneEntity = findLoneEntityInView();
+    if (loneEntity && loneEntity.id !== dismissedFocusEntityId) startEntityFocus(loneEntity);
+  }
 }
 
 
@@ -1608,6 +1853,13 @@ function startEntityFocus(obj) {
   applyNameVisibility(obj);
   drawInfrastructureLinks();
   showEntityFocusBanner();
+}
+
+
+function dismissEntityFocus() {
+  const dismissedId = focusedEntityId;
+  endEntityFocus();
+  dismissedFocusEntityId = dismissedId;
 }
 
 
@@ -1627,6 +1879,7 @@ function endEntityFocus() {
 function clearEntityFocusState() {
   focusedEntityId = null;
   focusCandidateEntityId = null;
+  dismissedFocusEntityId = null;
   $("#entity-focus-banner").hide();
 }
 
@@ -1657,7 +1910,7 @@ function buildEntityFocusBanner() {
     tooltipElement.hide();
     if (focusedEntity) openEntityMenu(focusedEntity, nameElement);
   });
-  banner.find(".entity-focus-close").on("click", endEntityFocus);
+  banner.find(".entity-focus-close").on("click", dismissEntityFocus);
 
   $(map.getContainer()).append(banner);
   L.DomEvent.disableClickPropagation(banner[0]);
@@ -1793,6 +2046,7 @@ async function loadSavedMapState() {
     drawInfrastructureLinks();
     updateBadgesVisibility();
     updateRelatedIconsVisibility();
+    refreshEntityFocus();
   } catch (err) {
     console.error("Error loading state:", err);
   }
@@ -1827,7 +2081,6 @@ function saveCurrentMapState() {
       targets_visible: allTargetsVisible,
       show_history: showHistory,
       show_target_history: showTargetHistory,
-      global_size: globalSizeEnabled,
       global_size_enabled: globalSizeEnabled,
       global_size_value: globalEntitySize,
       history_limit: past_positions_limit,
@@ -1902,6 +2155,7 @@ function initializeResizableModals() {
     if (!$modal.length) return;
     if ($modal.data("resize-initialized")) return;
 
+    // conf: resize handles and minimum size of the resizable modals
     $modal.resizable({
       handles: "n,e,s,w,se,sw,ne,nw",
       minWidth: 420,
@@ -1925,7 +2179,10 @@ function centerModal($modal) {
   const modalWidth = $modal.outerWidth();
   const modalHeight = $modal.outerHeight();
 
-  if (!modalWidth || !modalHeight) return;
+  if (!modalWidth || !modalHeight) {
+    $modal.css('visibility', 'visible');
+    return;
+  }
 
   const left = Math.max((window.innerWidth - modalWidth) / 2, 0);
   const top = Math.max((window.innerHeight - modalHeight) / 2, 0);
@@ -1980,8 +2237,10 @@ function closeSettingsModal() {
   clearModalSessionState('close-settings');
 }
 
+// ui: Icons Management > filter chips All / Default / Custom
 var iconsOriginFilter = 'all';
 // Type chips are not exclusive: a type switched off hides the icons that only have that type.
+// ui: Icons Management > filter chips Entity / Target / Source
 var iconsTypeFilter = { entity: true, target: true, source: true };
 
 function applyIconsFilter() {
@@ -2070,30 +2329,13 @@ $(document).off('click.iconTypeFilter').on('click.iconTypeFilter', '.icon-chip[d
   applyIconsFilter();
 });
 
-function openIconsModal(shouldPersistState = true) {
+function openIconsModal() {
   initializeDraggableModals();
   $("#icons-modal").css('display', 'flex');
   showIconsView('library');
   renderIconsGrid();
   centerModal($("#icons-modal"));
   $('#modal-mask').css('display', 'flex');
-  $("#past-positions-input").val(past_positions_limit);
-  $("#display-entity-names").prop("checked", allNamesVisible);
-  $("#display-alerts").prop("checked", allBadgesVisible);
-  $("#display-drones").prop("checked", allDronesVisible);
-  $("#display-targets").prop("checked", allTargetsVisible);
-  $("#enable-history-tracking").prop("checked", showHistory);
-  $("#enable-target-history-tracking").prop("checked", showTargetHistory);
-  $("#past-positions-input").prop("disabled", !showHistory);
-  $("#enable-global-size").prop("checked", globalSizeEnabled);
-  $("#global-entity-size-input").val(globalEntitySize);
-  $("#global-entity-size-input").prop("disabled", !globalSizeEnabled);
-  $("#map-layer-select").val(currentMapLayerKey);
-  $("#alert-display-size-input").val(alertDisplaySize);
-  $("#name-display-size-input").val(nameDisplaySize);
-  if (shouldPersistState) {
-    saveModalSessionState('icons-modal', null, 'open');
-  }
 }
 
 function closeIconsModal() {
@@ -2124,6 +2366,7 @@ var ICON_RESULT_TEXTS = {
   error: { symbol: '\u2716', title: 'Validation failed.', summary: '', hint: 'Fix the text or the name and press Validate again.' }
 };
 var ICON_RESULT_CLASSES = { ok: 'icon-result-ok', note: 'icon-result-ok', warning: 'icon-result-warning', error: 'icon-result-error' };
+// conf: colours and sizes (px) of the icon previews
 var ICON_PREVIEW_SAMPLES = [{ label: 'Black', color: '#000' }, { label: 'Red', color: '#d32f2f' }];
 var ICON_PREVIEW_SIZES = [96, 32, 24];
 
@@ -2190,6 +2433,7 @@ async function validateIconForm() {
   }
 }
 
+// conf: maximum size of an SVG file for single and bulk icon upload
 var ICON_MAX_FILE_BYTES = 50 * 1024;
 
 // Status 0 means no answer arrived; some network devices reset requests whose body contains <script> or similar.
@@ -2227,6 +2471,7 @@ function openIconBulkView() {
   showIconsView('bulk');
 }
 
+// conf: bulk icon upload: files per batch and delay in milliseconds before a row is validated after typing
 var ICON_BULK_MAX_FILES = 50;
 var ICON_BULK_VALIDATION_DELAY_MS = 400;
 var ICON_BULK_NOTE_DEFAULT = 'Category is only active for Source and Target.';
@@ -2880,6 +3125,7 @@ async function applyGlobalSettings() {
   drawInfrastructureLinks();
   updateBadgesVisibility();
   updateRelatedIconsVisibility();
+  refreshEntityFocus();
 
   saveCurrentMapState();
 }
@@ -2933,8 +3179,8 @@ function resetMap() {
       // Save an empty but correctly structured state
       const emptyState = {
         map_config: {
-          center: [47, 10],
-          zoom: 5
+          center: SYSTEM_DEFAULT.center,
+          zoom: SYSTEM_DEFAULT.zoom
         },
         assets: []
       };
@@ -3066,6 +3312,7 @@ function drawInfrastructureLinks() {
         const linkEndpoints = getLinkEndpoints(sourceEntity, targetEntity);
         if (!linkEndpoints) return;
 
+        // conf: links: opacity, drawn in shadowPane, not interactive
         const line = L.polyline(linkEndpoints, {
           color: linkColor,
           weight: linkWeight,
@@ -3121,6 +3368,7 @@ function setMapLayer(layerKey) {
 
 
 function getMacroAlertsHtmlForTooltip(entity) {
+  // conf: colours of the High, Medium, Low and Info counters in the entity tooltip
   const colors = {
     high: "#FE0000",
     medium: "#f0ad4e",
@@ -3138,7 +3386,12 @@ function getMacroAlertsHtmlForTooltip(entity) {
 }
 
 
+// conf: modals that restoreModalState can reopen after a reload (Icons Management cannot: its files and views are not kept)
+const RESTORABLE_MODAL_IDS = ["settings-modal", "upload-modal", "rules-modal"];
+
+
 function saveModalSessionState(modalId, entityId = null, source = "unknown") {
+  if (!RESTORABLE_MODAL_IDS.includes(modalId)) return;
   const modalElement = document.getElementById(modalId);
   const isVisible = !!modalElement && $(modalElement).css('display') !== 'none';
   // A late blur or change after the modal was closed must not bring its state back.
@@ -3219,7 +3472,7 @@ function bindModalSessionAutoSave() {
     const modalId = $(this).closest(".crud-modal").attr("id");
     if (!modalId) return;
 
-    const persistedEntityId = modalId === "rules-modal" ? (window.selectedEntityId ?? null) : null;
+    const persistedEntityId = modalId === "rules-modal" ? (selectedEntityId ?? null) : null;
     saveModalSessionState(modalId, persistedEntityId, 'change');
   });
 
@@ -3229,7 +3482,7 @@ function bindModalSessionAutoSave() {
     const modalId = $(this).closest(".crud-modal").attr("id");
     if (!modalId) return;
 
-    const persistedEntityId = modalId === "rules-modal" ? (window.selectedEntityId ?? null) : null;
+    const persistedEntityId = modalId === "rules-modal" ? (selectedEntityId ?? null) : null;
     saveModalSessionState(modalId, persistedEntityId, 'blur');
   });
 }

@@ -1,12 +1,44 @@
+/*
+ * File: macro_map_draw.js
+ *
+ * Purpose: "Draw polygon" tool of the map controls. The user clicks one point or three or more points on the map;
+ * closing the figure copies it to the clipboard as IDMEFv2 text (a single "lat,lon" or a Target.Polygon) and ends
+ * the drawing mode. Nothing is saved.
+ *
+ * Loaded by templates/macro_map.mak after macro_map_utils.js (formatDrawing, distanceInPixels) and before
+ * macro_map.js, which calls initPolygonDrawing() when the map is created and stopPolygonDrawing() when the map
+ * controls are hidden (edit mode off). The button #draw-polygon (template) calls togglePolygonDrawing(). Styles:
+ * macro_map.css (.polygon-message, .polygon-drawing). Needs the global map object, Leaflet (L) and jQuery ($).
+ *
+ * Functions:
+ *   initPolygonDrawing        - creates the drawing pane, layers and handlers for the current map (once per map)
+ *   togglePolygonDrawing      - button handler: starts the drawing mode, or stops it if already active
+ *   startPolygonDrawing       - clears any previous figure and turns the drawing mode on
+ *   stopPolygonDrawing        - turns the drawing mode off and removes everything drawn
+ *   setPolygonDrawingMode     - switches the mode flag, the button state, the cursor and the double-click zoom
+ *   clearPolygonDrawing       - removes the layers and forgets the points of the current figure
+ *   canCloseDrawing           - true when the figure has a valid number of points (1, or 3 or more)
+ *   isNearFirstPolygonPoint   - true when a position is within the closing distance of the first point
+ *   addPolygonPoint           - adds a clicked point with its marker and extends the outline
+ *   handlePolygonMapClick     - map click: closes the figure near the first point, otherwise adds a point
+ *   handlePolygonMouseMove    - map mouse move: guide line to the cursor and highlight of the first point
+ *   closeDrawingAndCopy       - ends the drawing and copies the figure to the clipboard, with a message
+ *   copyTextToClipboard       - copies text with the Clipboard API, or execCommand on plain HTTP
+ *   showPolygonMessage        - shows a short message on the map for a few seconds
+ */
 "use strict";
 
-// Drawing tool: a single point or a polygon clicked on the map, copied as IDMEFv2 text; the mode ends when the figure is closed.
-
+// conf: distance in pixels from the first point at which a click closes the figure
 const POLYGON_CLOSE_DISTANCE_PX = 12;
+// conf: points of a valid figure: a polygon needs at least MIN_POLYGON_POINTS, a single position exactly SINGLE_POINT_COUNT
 const MIN_POLYGON_POINTS = 3;
 const SINGLE_POINT_COUNT = 1;
+// conf: how long the "copied" / error message stays on the map, in milliseconds
 const POLYGON_MESSAGE_DURATION_MS = 3500;
+// conf: stacking order of the drawing (same level as the alert areas, above the map tiles and below the icons)
 const POLYGON_DRAW_PANE_Z_INDEX = 450;
+// conf: look of the drawing: size and style of the points, of the first point when a click would close the figure,
+// of the outline and of the guide line to the cursor
 const POLYGON_POINT_RADIUS = 5;
 const POLYGON_FIRST_POINT_READY_RADIUS = 9;
 const POLYGON_POINT_STYLE = { pane: "polygonDrawPane", radius: POLYGON_POINT_RADIUS, color: "#000", weight: 2, fillColor: "#fff", fillOpacity: 1, interactive: false };
@@ -14,6 +46,8 @@ const POLYGON_FIRST_POINT_READY_COLOR = "#ffd966";
 const POLYGON_LINE_STYLE = { pane: "polygonDrawPane", color: "#d35400", weight: 3, interactive: false };
 const POLYGON_GUIDE_STYLE = { pane: "polygonDrawPane", color: "#d35400", weight: 2, dashArray: "6, 6", interactive: false };
 
+// ui: "active" is switched by the Draw polygon button of the map controls and by the Esc key.
+// State of the drawing.
 const polygonDrawing = {
   active: false,
   layers: null,

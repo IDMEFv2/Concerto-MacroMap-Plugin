@@ -1,3 +1,31 @@
+# File: macro_map/views_state.py
+#
+# Purpose: per-user storage of the Macro Map. StateViewMixin (part of macroMapView) saves and loads the map state
+# (entities, view, Global Settings) as JSON, and keeps the navigation context shared with the Micro Map. Files are
+# under /tmp (see the conf comments).
+#
+# Comments in this file: "conf:" marks a value that is changed only in the code.
+#
+# Functions and routes, grouped by area (inside a group, in the order of the file):
+#
+#   --- User storage ---
+#   StateViewMixin._get_user_storage_dir          - Returns the per-user folder under STORAGE_ROOT (id hashed if unsafe), optionally creating it; None if no user.
+#   StateViewMixin._get_storage_path              - Returns the path of the user's map_state.json, None if user unknown.
+#
+#   --- Navigation context ---
+#   StateViewMixin._get_navigation_context_path   - Returns the shared navigation context.json path, creating its folder in /tmp.
+#   StateViewMixin._get_current_user_id           - Returns the current user id as a string, or 'anonymous'.
+#   StateViewMixin._load_navigation_context       - Reads the navigation context file; returns {'by_user': {}} if missing or invalid.
+#   StateViewMixin._save_navigation_context       - Writes the navigation context dict to its JSON file.
+#   StateViewMixin._set_navigation_context_for_current_user  - Stores asset_ref, ref_type, source and svg_name for the current user in the navigation context.
+#
+#   --- Routes ---
+#   StateViewMixin.get_current_user               - GET /macro_map/get_current_user: returns {status, user_id} of the logged-in user (empty if none).
+#   StateViewMixin.reset_state                    - POST /macro_map/reset_state: deletes the user's map_state.json; returns status and message.
+#   StateViewMixin.save_state                     - POST /macro_map/save_state: writes the posted 'state_data' string to the user's map_state.json.
+#   StateViewMixin.load_state                     - GET /macro_map/load_macro_state: returns the saved map state (dict or legacy list) or status no_data.
+
+
 import hashlib
 import os
 import re
@@ -5,8 +33,11 @@ import json
 
 from prewikka import view
 
+# conf: storage root for per-user data: /tmp/prewikka_macro_map
 STORAGE_ROOT = "/tmp/prewikka_macro_map"
+# conf: allowed user folder name: 1-64 chars of letters, digits, _ and -
 USER_FOLDER_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# conf: error response when the user is not recognised
 UNRECOGNISED_USER_ERROR = {"status": "error", "message": "User not recognised: changes cannot be saved."}
 
 
@@ -19,7 +50,9 @@ class StateViewMixin(object):
             return None
 
         # An id with unsafe characters is hashed so it can never alter the path.
+        # conf: unsafe user ids are folder-named with first 32 hex chars of SHA-256
         folder_name = raw_user_id if USER_FOLDER_PATTERN.match(raw_user_id) else hashlib.sha256(raw_user_id.encode("utf-8")).hexdigest()[:32]
+        # conf: user data folder: <root>/users/<id>
         user_dir = os.path.join(STORAGE_ROOT, "users", folder_name)
         if create:
             os.makedirs(user_dir, exist_ok=True)
@@ -30,13 +63,16 @@ class StateViewMixin(object):
         user_dir = self._get_user_storage_dir(create)
         if user_dir is None:
             return None
+        # conf: map state file name: map_state.json
         return os.path.join(user_dir, "map_state.json")
 
 
     def _get_navigation_context_path(self):
+        # conf: navigation context folder: /tmp/prewikka_plugin_navigation
         storage_dir = "/tmp/prewikka_plugin_navigation"
         if not os.path.exists(storage_dir):
             os.makedirs(storage_dir)
+        # conf: navigation context file name: context.json
         return os.path.join(storage_dir, "context.json")
 
 
@@ -79,6 +115,7 @@ class StateViewMixin(object):
         data.setdefault("by_user", {})
         data["by_user"][user_id] = {
             "asset_ref": str(context.get("asset_ref") or "").strip(),
+            # conf: default navigation ref_type: entity_name; default source: macro_map
             "ref_type": str(context.get("ref_type") or "entity_name").strip(),
             "source": str(context.get("source") or "macro_map").strip(),
             "svg_name": str(context.get("svg_name") or "").strip(),

@@ -1,3 +1,55 @@
+# File: macro_map/views_icons.py
+#
+# Purpose: icons of the Macro Map. IconsViewMixin (part of macroMapView) validates, stores, lists and deletes the
+# SVG icons (packaged defaults and custom ones per user) and manages the bindings between IDMEFv2 categories and
+# icons, with the routes used by htdocs/js/macro_map_api.js.
+#
+# The helpers before the class check the SVG (forbidden elements, size, colourability) and are used by the routes.
+#
+# Comments in this file: "conf:" marks a value that is changed only in the code.
+#
+# Functions and routes, grouped by area (inside a group, in the order of the file):
+#
+#   --- SVG helpers ---
+#   _local_name                               - Return the lowercase tag name without the XML namespace.
+#   _parse_style                              - Parse a CSS style attribute into a dict of lowercase property -> value.
+#   _style_to_text                            - Serialize a dict of CSS declarations back to a style attribute string.
+#   _paint_value                              - Return the element's own fill/stroke (style wins over attribute), None if absent or inherit.
+#   _effective_paint                          - Return fill/stroke of an element, walking up the parents until a value is found.
+#
+#   --- Icon storage and loading ---
+#   IconsViewMixin._get_default_icons_dir     - Return the packaged htdocs/assets/default_icons folder.
+#   IconsViewMixin._get_custom_icons_dir      - Return the user's custom_icons folder (optionally created), None if user not recognised.
+#   IconsViewMixin._list_icon_names           - List sorted names of valid-named .svg files in a folder.
+#   IconsViewMixin._read_icon_file            - Read and validate one SVG, caching the verdict by mtime and size; return (icon, rejection).
+#   IconsViewMixin._read_icons                - Load all icons of a folder, returning valid icons and rejected ones; prune stale cache entries.
+#   IconsViewMixin._find_icon_origin          - Return 'custom', 'default' or None depending on where an icon with that name exists.
+#
+#   --- SVG validation ---
+#   IconsViewMixin._validate_svg              - Check an SVG for size, DOCTYPE, forbidden elements and external refs; return (level, messages, normalized svg).
+#   IconsViewMixin._replace_fixed_colour      - Replace a single fixed fill/stroke colour with currentColor in attributes and styles.
+#   IconsViewMixin._validate_icon_request     - Check the icon name pattern, then validate the SVG text.
+#
+#   --- Icon bindings ---
+#   IconsViewMixin._get_custom_bindings_path  - Return the path of the user's custom_bindings.json, None if user not recognised.
+#   IconsViewMixin._load_binding_data         - Return category vocabularies from the schema and default bindings from the packaged JSON.
+#   IconsViewMixin._read_custom_bindings      - Read the user's custom bindings list; empty list if missing or invalid.
+#   IconsViewMixin._get_merged_bindings       - Merge default and custom bindings; custom replaces default with same type and value.
+#   IconsViewMixin._get_bound_values          - Return values of the merged bindings of one type that have a non-empty icon.
+#   IconsViewMixin._write_custom_bindings     - Write the custom bindings JSON atomically through a temp file; raise OSError if user unknown.
+#   IconsViewMixin._upsert_custom_binding     - Add or replace the custom binding for a type and value.
+#   IconsViewMixin._clear_icon_bindings       - Remove an icon's bindings of given types and hide the default ones with empty-icon entries.
+#   IconsViewMixin._drop_icon_bindings        - Remove bindings of the icons and restore their defaults.
+#
+#   --- Icon routes ---
+#   IconsViewMixin.get_icons                  - GET /macro_map/get_icons: return default plus custom icons (custom overrides) and rejected files.
+#   IconsViewMixin.get_icon_bindings          - GET /macro_map/get_icon_bindings: return category vocabularies and merged icon bindings.
+#   IconsViewMixin.validate_icon              - POST /macro_map/validate_icon: validate name and SVG, return level, messages, normalized svg and existing origin.
+#   IconsViewMixin.save_icon                  - POST /macro_map/save_icon: validate and atomically save a custom SVG, then update its bindings; return status.
+#   IconsViewMixin.delete_icon                - POST /macro_map/delete_icon: delete a custom icon file and drop its bindings; return status.
+#   IconsViewMixin.reset_icons                - POST /macro_map/reset_icons: delete custom icons (overrides or all) and their bindings; return removed names.
+
+
 import json
 import os
 import re
@@ -12,13 +64,19 @@ from .idmef_schema import get_category_vocabulary
 from .views_state import UNRECOGNISED_USER_ERROR
 
 
+# conf: allowed icon name pattern: 1-40 chars of letters, digits, '-' and '_'
 ICON_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+# conf: maximum SVG size: 50 KB
 MAX_SVG_BYTES = 50 * 1024
+# conf: binding type value used for icons not tied to a category ('entity')
 ENTITY_TYPE = "entity"
+# conf: allowed binding types: source, target
 BINDING_TYPES = ("source", "target")
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 XLINK_NAMESPACE = "http://www.w3.org/1999/xlink"
+# conf: SVG elements forbidden in uploaded icons
 FORBIDDEN_ELEMENTS = {"script", "foreignobject", "style", "image", "iframe", "use", "animate", "set"}
+# conf: SVG elements considered when checking colourability
 DRAWABLE_ELEMENTS = {"path", "rect", "circle", "ellipse", "polygon", "polyline", "line", "text"}
 NON_LOCAL_URL_PATTERN = re.compile(r"url\(\s*(?![\'\"]?#)", re.IGNORECASE)
 NUMERIC_SIZE_PATTERN = re.compile(r"^\s*([0-9]*\.?[0-9]+)\s*(px)?\s*$")
@@ -69,6 +127,7 @@ def _effective_paint(element, property_name, parent_map):
 
 class IconsViewMixin(object):
     def _get_default_icons_dir(self):
+        # conf: packaged default icons folder: htdocs/assets/default_icons
         return pkg_resources.resource_filename(__name__, "htdocs/assets/default_icons")
 
     def _get_custom_icons_dir(self, create=False):
@@ -77,6 +136,7 @@ class IconsViewMixin(object):
         if user_dir is None:
             return None
 
+        # conf: per-user custom icons subfolder name: custom_icons
         icons_dir = os.path.join(user_dir, "custom_icons")
         if create:
             os.makedirs(icons_dir, exist_ok=True)
@@ -248,11 +308,13 @@ class IconsViewMixin(object):
         user_dir = self._get_user_storage_dir(create)
         if user_dir is None:
             return None
+        # conf: per-user bindings file name: custom_bindings.json
         return os.path.join(user_dir, "custom_bindings.json")
 
     def _load_binding_data(self):
         """Return (vocabularies, default_bindings): categories from the IDMEFv2 schema, default icons from the packaged JSON."""
         vocabularies = {binding_type: get_category_vocabulary(binding_type) for binding_type in BINDING_TYPES}
+        # conf: packaged default bindings file: htdocs/assets/idmef_icon_bindings.json
         bindings_path = pkg_resources.resource_filename(__name__, "htdocs/assets/idmef_icon_bindings.json")
         try:
             with open(bindings_path, "r", encoding="utf-8") as bindings_file:
@@ -434,6 +496,7 @@ class IconsViewMixin(object):
             return dict(UNRECOGNISED_USER_ERROR)
 
         scope = env.request.parameters.get("scope")
+        # conf: allowed reset scopes: overrides, all
         if scope not in ("overrides", "all"):
             return {"status": "error", "message": "Invalid reset scope."}
 

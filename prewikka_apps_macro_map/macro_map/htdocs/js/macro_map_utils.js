@@ -1,7 +1,80 @@
+/*
+ * File: macro_map_utils.js
+ *
+ * Purpose: small helpers of the Macro Map: alert counters and signatures, colour rules, badge and name positions,
+ * value parsing, the Add of a use case, drawing text formats and HTML escaping. Most are pure; the ones that read
+ * globals of other files say so below.
+ *
+ * Loaded by templates/macro_map.mak second, after macro_map_icons.js and before macro_map_api.js. It uses at
+ * call time: moment, mapEntities, dbIcons, iconBindingIndex, alertDisplaySize, nameDisplaySize and
+ * MAP_LAYER_CONFIGS (macro_map.js).
+ *
+ * Comments in this file: "conf:" marks a value that is changed only in the code.
+ *
+ * Functions, grouped by area (inside a group, in the order of the file):
+ *
+ *   --- Priority colours and ids ---
+ *   resolveRelatedMarkerColor   - Colour of a Source or Target marker: alert priority for the latest position, grey for history.
+ *   generateId                  - Generates a random UUID v4 string used as rule id.
+ *   normalizeMacroEntityKey     - Trims an entity name to the key used to match alerts.
+ *
+ *   --- Alerts: counts, signatures and text ---
+ *   countAlerts                 - Counts the alert rows of a given severity (index 1 of each row).
+ *   buildAlertsSignature        - Builds a stable text signature of the alert rows, to detect whether they changed.
+ *   buildAlertDescriptionCache  - Collects the non-empty descriptions (index 3 of each row) into a list and one text for the regex rules.
+ *   buildMainIconSignature      - Signature of what the main icon shows (type, id, size, nationality, rule colour).
+ *   buildBadgeIconSignature     - Signature of what the alert badge shows (position, counters, font size; reads alertDisplaySize).
+ *   buildNameIconSignature      - Signature of what the name label shows (name, position, visibility; reads nameDisplaySize).
+ *   buildTooltipSignature       - Signature of what the tooltip shows (name, location, nationality, counters, alert text).
+ *   convertMacroToISO           - Converts a UTC date string to "YYYY-MM-DD HH:mm:ss.SSSSSS+00:00" with moment.
+ *
+ *   --- Colour rules ---
+ *   escapeRegexLiteral          - Escapes the regex special characters of a text.
+ *   compileContainsRegex        - Builds a case-insensitive "contains" regex from a text, optionally whole word; null if empty.
+ *   computePerc                 - Computes the High, Medium and Low percentages of an entity from its counters.
+ *   createDefaultRules          - Returns a copy of DEFAULT_ICON_RULES with a new id for each rule.
+ *   evaluateRule                - Evaluates one rule of an entity and returns { matched, color }; dispatches by rule type.
+ *   evaluatePercentageRule      - Checks a percentage rule (metric, operator, value) against the entity counters.
+ *   evaluateRegexRule           - Checks a regex rule against the text of the entity alert descriptions.
+ *   resolveColorByRules         - Returns the colour of the first rule that matches the entity, or null.
+ *   getColor                    - Returns the rule colour of the entity with the given id on the map, black if none.
+ *
+ *   --- Badge and name positions, map layer ---
+ *   getBadgePosClass            - Returns the CSS class of the alert badge position (Up, Down, Left, Right).
+ *   getNameBadgePosClass        - Returns the CSS class of the name label position; moves it if it would overlap the badge.
+ *   normalizeMapLayerKey        - Returns a valid map layer key (reads MAP_LAYER_CONFIGS), "osm" if unknown.
+ *
+ *   --- Parsing of values from alerts and CSV ---
+ *   parseArrayish               - Parses a list given as an array, JSON text or text with single quotes; null if impossible.
+ *   parseGeoPoint               - Reads a { lat, lng } point from a geolocation value (list or "lat,lng" text).
+ *   parseLatLngString           - Reads a { lat, lng } point from a "lat,lng" text; null if invalid.
+ *   parseTimeMs                 - Converts a number or date text to milliseconds; null if invalid.
+ *   findBoundIconName           - Returns the first icon bound to one of the alert categories for a role (reads iconBindingIndex and dbIcons).
+ *   formatEntityCoordinates     - Formats "lat, lng" and the altitude in metres, if present, for the tooltip.
+ *
+ *   --- Add of a use case ---
+ *   isSameMapEntity             - Tells whether an incoming asset is the same entity as one on the map (EntityName and coordinates).
+ *   planAddAssets               - Splits incoming assets into replacements and additions, renumbering taken Numbers and LinksTo.
+ *   joinLimitedItems            - Joins up to ADD_MESSAGE_MAX_ITEMS names, then "and N more".
+ *   describeAssetForMessage     - Writes an asset as "name (#number)" for the result message.
+ *   buildAddResultMessage       - Builds the multi-line result message of Add (added, replaced, renumbered, ignored columns).
+ *
+ *   --- Polygon drawing and focus mode ---
+ *   formatPolygon               - Writes points as the IDMEFv2 Target.Polygon text: "lat,lon" pairs, first point repeated at the end.
+ *   formatPoint                 - Writes one point as the IDMEFv2 position "lat,lon".
+ *   formatDrawing               - One point gives a position, three or more a polygon.
+ *   distanceInPixels            - Distance in pixels between two screen points.
+ *   countOtherEntitiesInBounds  - Counts the entities, other than the focused one, inside the visible map area.
+ *
+ *   --- Security of HTML text ---
+ *   escapeHtml                  - Escapes text coming from the CSV or the alerts before it is put into an HTML string.
+ *   getFlagFileCode             - Flag file name for a nationality (letters, digits, "-", "_"), or null.
+ */
 "use strict";
 
-// Pure, state-free helpers: no DOM/Leaflet access, no AJAX, no shared state mutation.
+// Helpers without DOM access, AJAX calls or state changes; some read globals of macro_map.js (listed in the header).
 
+// conf: colour rules given to every new entity: High >= 20% red, Medium >= 30% yellow, Low >= 0% green
 const DEFAULT_ICON_RULES = [
   {
     ruleType: "percentage",
@@ -27,6 +100,7 @@ const DEFAULT_ICON_RULES = [
 ];
 
 
+// conf: colour of each alert priority (icons, borders, Source and Target markers)
 const PRIORITY_ICON_COLORS = {
   high: "#FE0000",
   medium: "#f0ad4e",
@@ -36,6 +110,7 @@ const PRIORITY_ICON_COLORS = {
 
 
 // Latest position: colour of the alert priority (default colour if missing); history: grey.
+// conf: grey of the history markers when the config has no historyColor.
 function resolveRelatedMarkerColor(config, isLatest, priority) {
   if (!isLatest) return config.historyColor || "#888888";
   return PRIORITY_ICON_COLORS[(priority ?? "").toString().trim().toLowerCase()] || config.color;
@@ -253,6 +328,7 @@ function getNameBadgePosClass(badge_position, name_position) {
 
 function normalizeMapLayerKey(value) {
   const normalized = (value || "").toString().trim().toLowerCase();
+  // conf: layer used when the saved one does not exist
   return MAP_LAYER_CONFIGS[normalized] ? normalized : "osm";
 }
 
@@ -459,6 +535,7 @@ function resolveColorByRules(entity) {
 
 
 // "Add" of a use case. Same entity: same EntityName and same latitude and longitude (altitude ignored).
+// conf: tolerance in degrees to treat two coordinates as equal, and names listed in the result message of Add
 const SAME_COORDINATE_TOLERANCE = 1e-9;
 const ADD_MESSAGE_MAX_ITEMS = 10;
 
@@ -548,6 +625,7 @@ function buildAddResultMessage(plan, ignoredColumns) {
 }
 
 
+// conf: decimals of the coordinates written in the Polygon and Position fields
 const POLYGON_COORDINATE_DECIMALS = 6;
 
 // IDMEFv2 Target.Polygon: 'lat,lon' pairs separated by spaces, the first point repeated at the end.
@@ -577,4 +655,19 @@ function distanceInPixels(pointA, pointB) {
 // Entities other than the focused one whose position is inside the visible map area.
 function countOtherEntitiesInBounds(entities, focusedEntityId, visibleBounds) {
   return entities.filter(entity => entity.id !== focusedEntityId && visibleBounds.contains([entity.lat, entity.lng])).length;
+}
+
+
+const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+// Text that comes from the CSV or the alerts (names, location) and is put into an HTML string.
+function escapeHtml(text) {
+  return String(text ?? "").replace(/[&<>"']/g, character => HTML_ESCAPES[character]);
+}
+
+
+// Flag file name of a nationality: lower case letters, digits, "-" and "_" only; anything else means no flag.
+function getFlagFileCode(nationality) {
+  const flagCode = String(nationality ?? "").trim().toLowerCase();
+  return /^[a-z0-9_-]+$/.test(flagCode) ? flagCode : null;
 }

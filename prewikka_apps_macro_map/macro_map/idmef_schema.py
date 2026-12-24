@@ -1,3 +1,17 @@
+# File: macro_map/idmef_schema.py
+#
+# Purpose: reads the IDMEFv2 schema file shipped with the plugin (htdocs/assets/schema_v09.json) and returns the
+# vocabulary of categories (source, target, alert) used by the icon bindings and the area colours.
+#
+# Comments in this file: "conf:" marks a value that is changed only in the code.
+#
+# Functions and routes, grouped by area (inside a group, in the order of the file):
+#
+#   --- Schema reading ---
+#   _read_schema_definitions  - Reads schema_v09.json 'definitions' with a cache keyed by mtime and size; returns {} and logs on error.
+#   get_category_vocabulary   - Returns the string values of the schema enum for 'source', 'target' or 'alert', in schema order.
+
+
 import json
 import os
 
@@ -7,9 +21,11 @@ from prewikka import log
 
 logger = log.get_logger(__name__)
 
+# conf: schema file: htdocs/assets/schema_v09.json
 SCHEMA_RESOURCE = "htdocs/assets/schema_v09.json"
 
 # Category lists of the IDMEFv2 schema, by the name the plugin uses for them.
+# conf: mapping of plugin category kinds to schema enums: source->sourceCategoryEnum, target->targetCategoryEnum, alert->categoryEnum
 CATEGORY_ENUMS = {
     "source": "sourceCategoryEnum",
     "target": "targetCategoryEnum",

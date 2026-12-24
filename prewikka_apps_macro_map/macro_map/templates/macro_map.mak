@@ -1,3 +1,25 @@
+<%doc>
+  File: templates/macro_map.mak
+
+  Purpose: HTML template of the Macro Map page. It defines the map controls (Upload Entities, Set Default Position,
+  Reset Map Position, Icons Management, Areas Configuration, Refresh Data, Draw polygon, Global Settings), the Edit
+  mode switch, the windows (Upload Entities and use cases, Color Rules, Global Settings, Emergency Service Request,
+  Areas Configuration, Icons Management with its library, single and bulk upload views), the entity popover menu
+  and the script loader.
+
+  Loaded by: the view macroMapView in macro_map.py. Styles: htdocs/css/macro_map.css. Logic: htdocs/js/*.js, loaded
+  here with $LAB in this order: FileSaver, macro_map_icons.js, macro_map_utils.js, macro_map_api.js,
+  macro_map_related_icons.js, macro_map_areas.js, macro_map_draw.js, macro_map.js, Leaflet and moment; then
+  initializeMap() runs. Leaflet's CSS comes from unpkg, like the scripts.
+
+  Main blocks, in order: Edit mode switch (.prewikka-view-config, it must stay first in the view content);
+  #wrapper with .map-controls and #map; #upload-modal; #rules-modal; #settings-modal (Map, Visibility, Icons and
+  Labels, History Tracking, Links, Alert Areas, Data Management); #emergency-modal; #area-colors-modal;
+  #icons-modal; #modal-mask; #MacroPopoverOption (entity menu: Go to alerts table, Open Micro Map, Edit color
+  rules, Center map and Center and zoom on the entity, Delete marker, Guard, Police, Fire Department); script loader.
+
+  Functions: none (template).
+</%doc>
 <%!
   import itertools
   import pkg_resources
@@ -269,11 +291,11 @@
             value="16">
         </div>
         <div class="flex align-center justify-between gap-1 pl-1 pr-1">
-          <span title="After Center and zoom on an entity alone on the screen, its icon stays hidden until the map is zoomed out below this level. A value above the Entity focus zoom switches the behaviour off">Show entity icon again below zoom (3 far &ndash; 19 close):</span>
+          <span title="From this zoom level up, an entity alone on the screen loses its icon and its name appears at the top of the map; below it the icon comes back">Hide a lone entity icon from zoom (3 far &ndash; 19 close):</span>
           <input type="number" id="focus-icon-return-zoom-input" class="modal-input" style="width: 80px;" min="3" max="19"
             value="15">
         </div>
-        <span class="usecase-hint pl-1 pr-1">After "Center and zoom" on an entity that is alone on the screen, its icon is replaced by its name at the top of the map. The icon comes back when you zoom out below the level above.</span>
+        <span class="usecase-hint pl-1 pr-1">When the map is at this zoom or closer and only one entity is on the screen, its icon is replaced by its name at the top of the map. The icon comes back when you zoom out below this level or another entity comes into view.</span>
         <div class="flex align-center justify-between gap-1 pl-1 pr-1">
           <span>Alert badge font size:</span>
           <input type="number" id="alert-display-size-input" class="modal-input" style="width: 80px;" min="1"
